@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pulse-card</title>
+    <link rel="stylesheet" href="/card.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="bar">
+        <h1>pulse<span>·</span>card</h1>
+        <div class="bar-right">
+          <p id="status" class="status">menyambung…</p>
+          <button id="add" class="add" title="tambah aset">+</button>
+        </div>
+      </header>
+
+      <section id="picker" class="picker" hidden>
+        <div class="picker-head">
+          <input id="search" type="search" placeholder="cari aset…" autocomplete="off" />
+          <button id="close" class="ghost">tutup</button>
+        </div>
+        <div id="options" class="options"></div>
+        <p class="picker-note"><span id="count">0</span> / 8 dipilih</p>
+      </section>
+
+      <section id="grid" class="grid" aria-live="polite"></section>
+      <footer class="foot">
+        <span id="stamp">—</span>
+        <span class="hint"><kbd>R</kbd> refresh · <kbd>S</kbd> sembunyikan</span>
+      </footer>
+    </main>
+    <script src="/card.js" type="module"></script>
+  </body>
+</html>

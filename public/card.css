@@ -1,0 +1,94 @@
+:root {
+  --bg: #0b0d10;
+  --panel: #14181d;
+  --line: #232a32;
+  --ink: #e8edf3;
+  --dim: #7d8894;
+  --up: #3ddc97;
+  --down: #ff5f6d;
+  --warn: #ffc44d;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(120% 80% at 50% 0%, #12161b 0%, var(--bg) 60%);
+  color: var(--ink);
+  font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.wrap { max-width: 860px; margin: 0 auto; padding: 28px 18px 40px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bar-right { display: flex; align-items: center; gap: 10px; }
+
+h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; font-weight: 650; }
+h1 span { color: var(--dim); }
+
+.status { margin: 0; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
+.status.live { color: var(--up); }
+.status.stale { color: var(--warn); }
+.status.down { color: var(--down); }
+
+.add {
+  width: 30px; height: 30px; border-radius: 9px; cursor: pointer;
+  background: #171c22; color: var(--ink); border: 1px solid var(--line);
+  font: inherit; font-size: 17px; line-height: 1;
+}
+.add:hover { border-color: #3a4552; }
+
+.picker { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 14px; margin-top: 18px; }
+.picker-head { display: flex; gap: 8px; }
+#search {
+  flex: 1; background: #0d1116; color: var(--ink); border: 1px solid var(--line);
+  border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 13px;
+}
+#search:focus { outline: 2px solid #2c3b4a; outline-offset: 1px; }
+.ghost { background: transparent; color: var(--dim); border: 1px solid var(--line); border-radius: 9px; padding: 0 12px; font: inherit; font-size: 12px; cursor: pointer; }
+
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; margin: 12px 0 8px; max-height: 260px; overflow-y: auto; }
+.opt {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 9px; cursor: pointer; font-size: 13px;
+}
+.opt:hover { border-color: #3a4552; }
+.opt.on { border-color: #2f6b52; background: #10201a; }
+.opt small { color: var(--dim); margin-left: auto; font-size: 11px; }
+.picker-note { margin: 0; font-size: 12px; color: var(--dim); }
+
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 22px 0; }
+
+.card {
+  position: relative; padding: 16px 16px 52px; border: 1px solid var(--line);
+  border-radius: 14px; background: linear-gradient(180deg, var(--panel), #10141a); overflow: hidden;
+}
+.card .sym { font-size: 12px; letter-spacing: 0.12em; color: var(--dim); }
+.card .usd { font-size: 30px; font-weight: 650; letter-spacing: -0.03em; margin: 6px 0 2px; }
+.card .idr { font-size: 12px; color: var(--dim); }
+.card .chg { font-size: 13px; font-weight: 600; margin-top: 8px; }
+.card .chg.up { color: var(--up); }
+.card .chg.down { color: var(--down); }
+.card canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44px; opacity: 0.55; }
+
+.card .drop {
+  position: absolute; top: 10px; right: 10px; width: 22px; height: 22px;
+  border-radius: 6px; border: 1px solid var(--line); background: #0f1318;
+  color: var(--dim); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; opacity: 0;
+  transition: opacity 0.15s;
+}
+.card:hover .drop, .card:focus-within .drop { opacity: 1; }
+.card .drop:disabled { opacity: 0.25; cursor: default; }
+
+.masked .usd, .masked .idr, .masked .chg { filter: blur(7px); }
+
+.foot { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 14px; }
+kbd { border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font: inherit; font-size: 11px; color: var(--ink); }
+
+.empty { grid-column: 1 / -1; border: 1px dashed var(--line); border-radius: 14px; padding: 26px; text-align: center; color: var(--dim); font-size: 13px; }
+
+@media (max-width: 400px) {
+  .wrap { padding: 20px 12px 32px; }
+  .card .usd { font-size: 24px; }
+  .foot { flex-direction: column; }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "pulse-card",
+  "version": "1.0.0",
+  "description": "Dashboard lokal satu halaman: kartu harga kripto (BTC, ETH, SOL) + kurs USD/IDR. Zero dependency.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "license": "MIT"
+}
