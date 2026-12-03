@@ -1,0 +1,60 @@
+name: Bug report
+description: Something doesn't work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Fill in what you can; reproducible reports get fixed fastest.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Win+R → `winver`
+      placeholder: Windows 11 24H2 (build 26100)
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Mark version
+      description: From the installer file name, or Settings → Apps → Mark
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Install type
+      options:
+        - Installer (NSIS)
+        - Portable
+        - From source (npm run desktop / npm start)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshots
+      description: Drag images here. For overlay issues, a full-screen screenshot helps a lot.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Contents of `%APPDATA%\Mark\logs\main.log` (the last part is enough)
+      render: text

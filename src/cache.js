@@ -4,9 +4,8 @@
 
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { CACHE_DIR as DIR } from './paths.js';
 
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.cache');
 const FILE = path.join(DIR, 'last.json');
 
 /** Baca snapshot terakhir; null kalau belum ada atau file rusak. */

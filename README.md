@@ -1,80 +1,106 @@
-# pulse-card
+# Mark
 
-Dashboard lokal **satu halaman**: kartu harga kripto (BTC, ETH, SOL, …) plus
-kurs **USD** dan **IDR**, perubahan 24 jam, dan sparkline 60 titik.
-Data ditarik dari **CoinGecko public API** oleh server, bukan oleh browser —
-jadi tidak ada masalah CORS.
+Crypto prices floating right on your Windows desktop: small transparent text over your
+wallpaper, no window, no browser. Mark the prices you care about, right on your desktop.
 
-## Prinsip
+[**⬇ Download for Windows**](https://github.com/itsnevu/mark/releases/latest)
 
-- **Node.js 20+, ESM, ZERO dependency.** Hanya `node:http`, `node:fs`,
-  `node:child_process`, dan `fetch` global. Tanpa Express, bundler, React, DB.
-- Semua jalan di **localhost:7777**. Tanpa auth, tanpa Docker, tanpa TLS.
-- Browser **tidak pernah** memanggil CoinGecko langsung. Browser hanya baca
-  `GET /api/stream` (SSE) + `GET /api/snapshot` buat load awal.
+Windows 10/11 · x64 · ~110 MB · requires internet · [SHA256](https://github.com/itsnevu/mark/releases/latest/download/SHA256SUMS.txt)
 
-## Jalankan
+<!-- docs/overlay.png and docs/editor.png: replace with screenshots of your own desktop any time (about 900 px wide). -->
+![Mark overlay on a wallpaper](docs/overlay.png)
 
-```bash
-./install.sh     # cek Node 20+ & siapkan folder (opsional, tanpa unduhan)
-npm start        # nyalakan server + buka browser otomatis
-```
+## Install
 
-Buka manual kalau perlu: <http://localhost:7777>
+1. Download `Mark-<version>-x64.exe` from the [Releases page](https://github.com/itsnevu/mark/releases/latest).
+   Prefer not to install? Use `Mark-<version>-x64-portable.exe`.
+2. Run it. It installs per-user, needs no admin rights, and starts right away.
+3. If **Windows protected your PC** (SmartScreen) appears, click **More info** → **Run anyway**.
+   This happens because the build is not code-signed (see [Security notes](#security-notes)).
 
-Mau tanpa buka browser otomatis: `NO_OPEN=1 npm start`.
+## Uninstall
 
-## Alur data
+**Settings → Apps → Installed apps → Mark → Uninstall.**
+Autostart is removed too. Your settings in `%APPDATA%\Mark` are kept on purpose;
+delete that folder for a fully clean removal.
 
-- `npm start` menyalakan server; fetch pertama langsung jalan, lalu tiap **15 detik**.
-- Snapshot terakhir yang berhasil disimpan ke `.cache/last.json`.
-- **Fetch gagal / wifi putus:** kartu tetap menampilkan data cache terakhir dengan
-  label kuning `STALE · 2m lalu`. Online lagi → pulih otomatis dalam 1 tick.
+## Usage
 
-## Endpoint
+**Tray:** left-click the icon to show or hide the overlay. Right-click it for Settings,
+Start with Windows, and Quit. Closing the overlay does not quit the app.
 
-| Endpoint | Guna |
+**Overlay:** drag the price text to move it (the position is remembered). Right-click it
+for always-on-top, click-through, opacity, and reset position. Hover the overlay to reveal
+`+` (add an asset) and `×` (remove one).
+
+| Hotkey | Action |
 | --- | --- |
-| `GET /api/snapshot?watch=BTC,ETH` | state sekarang (JSON) buat load awal |
-| `GET /api/stream?watch=BTC,ETH` | aliran update realtime (SSE), **difilter per koneksi** |
-| `GET /api/catalog` | daftar aset yang bisa dipilih |
-| `GET /api/refresh` | paksa satu tick fetch (dipakai tombol R) |
+| `Ctrl+Alt+H` | hide / show the overlay |
+| `Ctrl+Alt+P` | always on top |
+| `Ctrl+Alt+T` | click-through (clicks pass to the desktop) |
+| `Ctrl+Alt+E` | open Settings |
+| `Ctrl+Alt+Plus` / `Ctrl+Alt+Minus` | opacity |
+| `Ctrl+Alt+R` | reload the overlay |
+| `Ctrl+Alt+Q` | pause / resume every optional feature |
 
-## Pilih aset
+**Settings editor:** watchlist (up to 8 assets), font, spacing, colors, logos, currency,
+layout, and every feature switch. The overlay updates instantly and changes save on their own
+after a short pause (`Ctrl+S` saves right away).
 
-Tombol `+` di header buka panel pilih. Pilihan disimpan di browser
-(localStorage `pulse.watch`), maksimal 8, dan tiap tab punya watchlist sendiri.
-Tombol `×` di kartu buat ngelepas; kartu terakhir nggak bisa dihapus.
+**Alerts:** add rules such as "BTC down 5% in 5 minutes" or "ETH below $1,600". An alarm rings
+until you press **Stop** (or for 5 minutes at most), shows a notification, and keeps working
+while the overlay is hidden. Thresholds are always in USD, whatever display currency you pick.
 
-## Keyboard
+**Other features** (each can be switched off, which also stops its background work): auto-hide
+during fullscreen apps, spoken alerts, a generated price wallpaper, an ambilight edge glow, and
+automatic updates.
 
-- `R` — refresh manual
-- `S` — sembunyikan/tampilkan angka (blur)
+![Settings editor](docs/editor.png)
 
-## Konfigurasi (opsional)
+## How it works
 
-Semua lewat env var, lihat `.env.example`. Node 20 bisa load `.env` sendiri:
+The app runs a tiny server on `127.0.0.1` (random port, reachable only from this computer).
+It fetches prices from CoinGecko every 15 seconds and streams them to the overlay over SSE.
+Settings, the price cache, logos, and logs live in `%APPDATA%\Mark`.
+
+## Security notes
+
+Builds are **not code-signed**, so SmartScreen will warn you. Before running a download,
+compare its hash with `SHA256SUMS.txt` from the same Release:
+
+```powershell
+Get-FileHash .\Mark-1.0.0-x64.exe -Algorithm SHA256
+```
+
+The hash must match that file's line in `SHA256SUMS.txt` exactly.
+
+Mark updates itself from this repository's Releases. Because builds are unsigned,
+SmartScreen may warn again after an update.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Credits
+
+Price data and logos come from [CoinGecko](https://www.coingecko.com/) (free public API).
+The free API is rate-limited to roughly **10–30 requests per minute**. Mark makes one
+request every 15 seconds. If you hit the limit, the overlay keeps showing the last prices
+marked as stale and recovers on its own.
+
+Fonts: [Figtree](https://github.com/erikdkennedy/figtree) and
+[Geist Mono](https://github.com/vercel/geist-font), bundled under the SIL Open Font License 1.1.
+
+## Build
+
+[![build](https://github.com/itsnevu/mark/actions/workflows/build.yml/badge.svg)](https://github.com/itsnevu/mark/actions/workflows/build.yml)
 
 ```bash
-node --env-file=.env src/server.js
+npm ci
+npm run desktop   # run the app from source
+npm run dist      # installer + portable into release/
+npm start         # server only, at http://localhost:7777
 ```
 
-`PORT`, `HOST`, `TICK_MS` (interval polling), `STALE_MS` (ambang stale), `NO_OPEN`.
+Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md). Version history: [CHANGELOG.md](CHANGELOG.md).
 
-## Struktur
+## License
 
-```
-package.json
-README.md
-install.sh
-.env.example
-src/
-  server.js      # HTTP + SSE, polling, cache, buka browser
-  providers.js   # 1 request CoinGecko buat seluruh katalog
-  catalog.js     # daftar aset + default watchlist
-  cache.js       # baca/tulis .cache/last.json (atomik)
-public/
-  index.html
-  card.css
-  card.js
-```
+[MIT](LICENSE) © 2026 Navy Gibran

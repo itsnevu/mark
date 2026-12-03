@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# install.sh — cek prasyarat & siapkan pulse-card. Tanpa dependency buat diinstall.
+# install.sh — cek prasyarat & siapkan mark. Tanpa dependency buat diinstall.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
-echo "pulse-card · setup"
+echo "mark · setup"
 echo "──────────────────"
 
 # 1. Cek Node.js 20+

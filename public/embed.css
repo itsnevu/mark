@@ -1,0 +1,242 @@
+/* Mode desktop overlay (?embed=1). Semua aturan di-scope ke html.embed,
+   jadi mode browser biasa tidak tersentuh sama sekali.
+   Nilai default di bawah = tampilan kalau config kosong / gagal dimuat;
+   card.js menimpanya dari /api/config dan event SSE `config`. */
+
+html.embed {
+  --font-size: 12px;
+  --font-family: var(--font-mono);
+  --weight: 400;
+  --letter-spacing: 0px;
+  --row-gap: 0px;
+  --item-gap: 16px;
+  --up: #6ee7a8;
+  --down: #ff8b95;
+  --stale: #ffc44d;
+  --ink: #fff;
+  --opacity: 1;
+  --logo-size: 14px;
+  --shadow: 0 1px 2px #000;
+  --justify: flex-end;
+}
+
+/* Same color-scheme as the editor, otherwise the browser paints an opaque
+   white backdrop behind the preview iframe. */
+html.embed { color-scheme: dark; }
+
+html.embed,
+html.embed body {
+  background: transparent;
+  min-height: 0;
+}
+
+html.embed body {
+  margin: 0;
+  padding: 6px;
+  overflow: hidden;
+  min-height: 0;
+  height: max-content;
+  color: var(--ink);
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  font-weight: var(--weight);
+  letter-spacing: var(--letter-spacing);
+  line-height: 1.35;
+  text-shadow: var(--shadow);
+  opacity: var(--opacity);
+  user-select: none;
+}
+
+/* Saat kursor di atas overlay: latar tipis supaya tombol bisa dijangkau
+   (piksel transparan meneruskan klik ke desktop). Warnanya sengaja bukan
+   hitam murni: hitam tipis di atas warna kunci (1,1,1) dibulatkan balik ke
+   (1,1,1) dan ikut jadi transparan. */
+html.embed:hover body { background: rgba(28, 32, 38, 0.5); }
+
+.embed h1,
+.embed #status,
+.embed .foot { display: none; }
+
+.embed .wrap {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: var(--justify);
+  align-items: center;
+  gap: var(--row-gap) var(--item-gap);
+}
+
+.embed .grid {
+  order: 1;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: var(--justify);
+  align-items: center;
+  gap: var(--row-gap) var(--item-gap);
+  margin: 0;
+}
+
+.embed .bar { order: 2; }
+
+.embed .card {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: auto;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+  cursor: grab;
+}
+.embed .card:active { cursor: grabbing; }
+
+.embed .card .sym,
+.embed .card .usd,
+.embed .card .idr,
+.embed .card .chg {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+}
+.embed .card .sym { display: flex; align-items: center; gap: 0.4em; }
+.embed .card .chg.up { color: var(--up); }
+.embed .card .chg.down { color: var(--down); }
+.embed .card .idr { display: none; opacity: 0.75; }
+.embed .card canvas { display: none; }
+
+.cfg-no-sym.embed .card .sym,
+.cfg-no-usd.embed .card .usd,
+.cfg-no-pct.embed .card .chg { display: none; }
+.cfg-idr.embed .card .idr { display: block; }
+
+/* Tombol × dan +: cuma muncul saat hover. */
+.embed .card .drop,
+.embed .add {
+  position: static;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font: 11px/16px var(--font-mono);
+  letter-spacing: 0;
+  text-shadow: none;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+.embed:hover .card .drop,
+.embed:hover .add { opacity: 0.55; visibility: visible; }
+.embed:hover .card .drop:hover,
+.embed:hover .add:hover { opacity: 1; }
+.embed:hover .card .drop:disabled { opacity: 0.2; }
+
+/* Stale: semua teks pakai warna stale + sufiks umur data. */
+.embed body.stale .card .sym,
+.embed body.stale .card .usd,
+.embed body.stale .card .idr,
+.embed body.stale .card .chg,
+.embed body.stale .grid::after { color: var(--stale); }
+
+.embed .grid[data-note]:not([data-note=""])::after {
+  content: attr(data-note);
+  padding: 2px 0;
+}
+
+/* Server mati: kartu disembunyikan, yang tersisa cuma "offline". */
+.embed body.offline .card { display: none; }
+.embed body.offline .grid::after { color: var(--ink); }
+
+.embed .empty {
+  border: 0;
+  padding: 2px 0;
+  color: var(--ink);
+  font-size: inherit;
+}
+
+/* Picker tetap tersembunyi; baru muncul (dan jendela membesar) saat + diklik. */
+.embed .picker {
+  order: 3;
+  flex-basis: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(12, 14, 18, 0.92);
+  color: #e8edf3;
+  text-shadow: none;
+  font: 12px/1.4 var(--font-ui);
+  letter-spacing: 0;
+}
+.embed .picker[hidden] { display: none; }
+.embed .options { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); max-height: 240px; }
+.embed .opt { padding: 5px 8px; font-size: 12px; }
+.embed #search { padding: 6px 8px; font-size: 12px; }
+
+/* ── Layouts (config.layout) ──────────────────────────────────────────────
+   inline: rows that wrap (default, rules above)
+   grid:   N aligned columns (config.columns)
+   list:   one asset per row, table-like
+   ticker: one row scrolling right to left (config.tickerSpeed = seconds per pass) */
+html.embed { --cols: 3; --ticker-duration: 40s; }
+
+html.embed[data-layout="grid"] .grid,
+html.embed[data-layout="list"] .grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), max-content);
+  justify-content: var(--justify);
+  align-items: center;
+}
+html.embed[data-layout="list"] .grid { grid-template-columns: max-content; }
+
+/* Fixed column widths in ch so prices and changes line up (monospace). */
+html.embed[data-layout="grid"] .card .name,
+html.embed[data-layout="list"] .card .name { min-width: 5ch; }
+html.embed[data-layout="grid"] .card .usd,
+html.embed[data-layout="list"] .card .usd { min-width: 9ch; text-align: right; }
+html.embed[data-layout="grid"] .card .chg,
+html.embed[data-layout="list"] .card .chg { min-width: 7ch; text-align: right; }
+html.embed[data-layout="list"] .card .idr { min-width: 13ch; text-align: right; }
+
+html.embed[data-layout="ticker"] .wrap {
+  position: relative;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+html.embed[data-layout="ticker"] .grid {
+  flex-wrap: nowrap;
+  width: max-content;
+  flex: 0 0 auto;
+  animation: mark-ticker var(--ticker-duration) linear infinite;
+}
+html.embed[data-layout="ticker"]:hover .grid { animation-play-state: paused; }
+html.embed[data-layout="ticker"] .bar { position: absolute; top: 0; right: 0; z-index: 1; }
+html.embed[data-layout="ticker"] .picker { position: relative; z-index: 2; }
+
+@keyframes mark-ticker {
+  from { transform: translateX(100vw); }
+  to { transform: translateX(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.embed[data-layout="ticker"] .grid { animation: none; }
+}
+
+.embed .card .drop,
+.embed .add { display: grid; place-items: center; }
+.embed .card .drop .icon,
+.embed .add .icon { width: 10px; height: 10px; stroke-width: 2; }
+
+/* alarm row in the overlay: stale colour, slow blink, above every price row */
+.embed .alarm { margin: 0 0 var(--row-gap); padding: 2px 4px; border: 0; color: var(--stale); text-shadow: var(--shadow);
+  font-size: var(--font-size); font-family: var(--font-family); justify-content: var(--justify); order: -1; }
+.embed .alarm button { padding: 0 6px; font-size: .85em; background: rgba(28, 32, 38, .5); }

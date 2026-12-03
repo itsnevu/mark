@@ -1,0 +1,87 @@
+{
+  "fontSize": 12,
+  "fontFamily": "Geist Mono",
+  "weight": 600,
+  "letterSpacing": 0.2,
+  "rowGap": 8,
+  "itemGap": 18,
+  "showSymbol": true,
+  "showPercent": true,
+  "showUsd": true,
+  "showIdr": false,
+  "decimals": 0,
+  "currency": "USD",
+  "upColor": "#6ee7a8",
+  "downColor": "#ff8b95",
+  "staleColor": "#ffc44d",
+  "textColor": "#ffffff",
+  "shadow": true,
+  "opacity": 1,
+  "align": "left",
+  "layout": "inline",
+  "columns": 3,
+  "tickerSpeed": 40,
+  "overlayWidth": 520,
+  "symbolOrder": [
+    "BTC",
+    "ETH",
+    "SOL"
+  ],
+  "logos": {
+    "on": true,
+    "size": 14,
+    "source": "cdn"
+  },
+  "alerts": {
+    "enabled": true,
+    "volume": 0.8,
+    "customSound": "",
+    "quietHours": {
+      "enabled": false,
+      "from": "23:00",
+      "to": "07:00"
+    },
+    "voice": {
+      "enabled": false,
+      "rate": 0,
+      "volume": 80,
+      "voice": ""
+    },
+    "rules": []
+  },
+  "autoHide": {
+    "enabled": true,
+    "mode": "fullscreen",
+    "delayMs": 400,
+    "allowList": []
+  },
+  "updates": {
+    "enabled": true,
+    "channel": "stable"
+  },
+  "wallpaper": {
+    "enabled": false,
+    "intervalMin": 60,
+    "theme": "dark",
+    "layout": "stack",
+    "spark": true
+  },
+  "ambilight": {
+    "enabled": false,
+    "intensity": 0.5,
+    "thickness": 64,
+    "smoothing": 0.08
+  },
+  "features": {
+    "overlay": true,
+    "alerts": true,
+    "voice": false,
+    "wallpaper": false,
+    "ambilight": false,
+    "autoHide": true,
+    "updates": true,
+    "clickThrough": false,
+    "trayIcon": false,
+    "hotkeys": true
+  }
+}

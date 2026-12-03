@@ -1,4 +1,14 @@
 node_modules/
 .cache/
+dist/
+release/
+mark.config.json
+config.json
 .env
 *.log
+public/logos/*.png
+!public/logos/.gitkeep
+
+# DLL WebView2 hasil desktop/fetch-webview2.ps1 (overlay PowerShell lama)
+desktop/lib/
+release-new/

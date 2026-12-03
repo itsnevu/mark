@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mark · Settings</title>
+    <link rel="stylesheet" href="/fonts.css" />
+    <link rel="stylesheet" href="/admin.css" />
+  </head>
+  <body>
+    <header class="titlebar">
+      <span class="title"><img src="/logo-mark.png" alt="" class="title-logo" />Mark</span>
+      <span id="status" class="status" role="status" aria-live="polite"></span>
+      <div class="win-btns">
+        <button type="button" id="winMin" class="win-btn" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg></button>
+        <button type="button" id="winMax" class="win-btn" title="Maximize (double-click title bar · F11 fullscreen)" aria-label="Maximize"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1" /></svg></button>
+        <button type="button" id="winClose" class="win-btn close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+      </div>
+    </header>
+
+    <main class="cols">
+      <!-- column 1: watchlist -->
+      <section class="col col-watch" aria-labelledby="watchTitle">
+        <div class="col-head">
+          <h2 id="watchTitle">Watching</h2>
+          <span id="watchCount" class="badge">0 / 8</span>
+        </div>
+
+        <div id="picker" class="picker" hidden>
+          <div class="search">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
+            <label for="pickSearch" class="sr">Search assets</label>
+            <input id="pickSearch" type="search" placeholder="Search assets  ( / )" autocomplete="off" />
+            <button type="button" id="pickClose" class="icon-btn" title="Close (Esc)" aria-label="Close picker"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+          </div>
+          <p id="pickFull" class="banner" hidden>Limit of 8 assets reached. Remove one first.</p>
+          <div id="pickList" class="pick-list" role="listbox" aria-multiselectable="true"></div>
+        </div>
+
+        <ol id="watchList" class="watch-list"></ol>
+        <div id="watchEmpty" class="empty" hidden>
+          <p>No assets yet</p>
+        </div>
+        <button type="button" id="addAsset" class="btn wide"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add asset</button>
+      </section>
+
+      <!-- column 2: controls -->
+      <section class="col col-controls" aria-label="Controls">
+        <div id="controls"></div>
+      </section>
+
+      <!-- column 3: preview -->
+      <section class="col col-preview" aria-label="Preview">
+        <div class="preview-sticky">
+          <div class="preview-bar">
+            <div class="seg" role="group" aria-label="Preview backdrop">
+              <button type="button" data-bg="dark" class="on">Dark</button>
+              <button type="button" data-bg="light">Light</button>
+              <button type="button" data-bg="photo">Photo</button>
+            </div>
+          </div>
+          <div id="stage" class="stage" data-bg="dark">
+            <iframe id="preview" title="Overlay preview" src="/?embed=1"></iframe>
+            <div id="offline" class="offline" hidden>
+              <p>Server unreachable</p>
+              <button type="button" id="retryPreview" class="btn">Reload</button>
+            </div>
+          </div>
+          <p class="caption">This is the real render, identical to the overlay.</p>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="save" class="btn primary">Save<span class="dirty" aria-hidden="true"></span></button>
+          <button type="button" id="reload" class="btn">Reload from disk</button>
+          <button type="button" id="reset" class="btn">Reset to defaults</button>
+          <button type="button" id="launch" class="btn">Show overlay</button>
+        </div>
+        <div id="confirm" class="confirm" hidden>
+          <span id="confirmText"></span>
+          <button type="button" id="confirmYes" class="btn primary">Discard and continue</button>
+          <button type="button" id="confirmNo" class="btn">Cancel</button>
+        </div>
+        <p class="hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close picker · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>R</kbd> reload</p>
+      </section>
+    </main>
+
+    <script src="/admin.js" type="module"></script>
+  </body>
+</html>

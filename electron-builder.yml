@@ -1,0 +1,60 @@
+appId: ai.venice.mark
+productName: Mark
+artifactName: Mark-${version}-${arch}.${ext}
+copyright: Copyright © 2026 ${author}
+
+directories:
+  output: release
+  buildResources: build
+
+# Contents of app.asar: the server, pages, Settings page, PowerShell helpers,
+# tray icons and the example config.
+files:
+  - package.json
+  - electron/**
+  - public/**
+  - "!public/logos/*.png"
+  - src/**
+  - desktop/admin.html
+  - desktop/fullscreen-watch.ps1
+  - desktop/speak.ps1
+  - desktop/list-voices.ps1
+  - desktop/set-wallpaper.ps1
+  - desktop/attach-workerw.ps1
+  - build/icon.ico
+  - build/icon-alert.ico
+  - mark.config.example.json
+
+asar: true
+# powershell.exe cannot read files inside app.asar: unpack the scripts.
+asarUnpack:
+  - desktop/*.ps1
+
+publish:
+  provider: github
+  owner: itsnevu
+  repo: mark
+generateUpdatesFilesForAllChannels: true
+icon: build/icon.ico
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Mark
+  include: build/installer.nsh
+
+portable:
+  artifactName: Mark-${version}-${arch}-portable.${ext}

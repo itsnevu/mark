@@ -1,13 +1,28 @@
 {
-  "name": "pulse-card",
+  "name": "mark",
   "version": "1.0.0",
-  "description": "Dashboard lokal satu halaman: kartu harga kripto (BTC, ETH, SOL) + kurs USD/IDR. Zero dependency.",
+  "description": "Harga kripto melayang di desktop Windows: overlay transparan, tray, editor tampilan. Server lokal zero-dependency.",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "overlay": "powershell -NoProfile -ExecutionPolicy Bypass -File desktop/overlay.ps1",
+    "desktop": "electron .",
+    "dist": "electron-builder --win nsis portable --publish never",
+    "icon": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-icon.ps1",
+    "lint": "node scripts/lint.mjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "productName": "Mark",
+  "author": "Navy Gibran",
+  "main": "electron/main.js",
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
 }
