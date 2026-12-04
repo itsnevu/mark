@@ -1,11 +1,13 @@
 # set-wallpaper.ps1: per-monitor wallpaper through the IDesktopWallpaper COM API.
-#   -Action get                       print "monitorDevicePath|wallpaperPath" per monitor
+#   -Action get                       print "monitorDevicePath|wallpaperPath|x,y,width,height" per monitor (pixels)
 #   -Action set -Path <file>          set <file> on every monitor
 #   -Action set -Path <file> -Monitor <devicePath>   set it on one monitor
+#   -Action map -Map "<devicePath>|<file>*<devicePath>|<file>"   several monitors in one go
 param(
-  [ValidateSet('get', 'set')] [string]$Action = 'set',
+  [ValidateSet('get', 'set', 'map')] [string]$Action = 'set',
   [string]$Path = '',
-  [string]$Monitor = ''
+  [string]$Monitor = '',
+  [string]$Map = ''
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
@@ -17,7 +19,10 @@ public interface IMarkDesktopWallpaper {
   [return: MarshalAs(UnmanagedType.LPWStr)] string GetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID);
   [return: MarshalAs(UnmanagedType.LPWStr)] string GetMonitorDevicePathAt(uint monitorIndex);
   uint GetMonitorDevicePathCount();
+  void GetMonitorRECT([MarshalAs(UnmanagedType.LPWStr)] string monitorID, out MarkRect rect);
 }
+[StructLayout(LayoutKind.Sequential)]
+public struct MarkRect { public int Left, Top, Right, Bottom; }
 [ComImport, Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")]
 public class MarkDesktopWallpaperClass { }
 public static class MarkWallpaper {
@@ -33,14 +38,29 @@ public static class MarkWallpaper {
     try { return Dw().GetWallpaper(monitor) ?? ""; } catch { return ""; }
   }
   public static void Set(string monitor, string file) { Dw().SetWallpaper(monitor, file); }
+  public static string Rect(string monitor) {
+    try { MarkRect r; Dw().GetMonitorRECT(monitor, out r); return r.Left + "," + r.Top + "," + (r.Right - r.Left) + "," + (r.Bottom - r.Top); }
+    catch { return ""; }
+  }
 }
 "@
 $monitors = [MarkWallpaper]::Monitors()
 
 if ($Action -eq 'get') {
   foreach ($m in $monitors) {
-    [Console]::Out.WriteLine($m + '|' + [MarkWallpaper]::Get($m))
+    [Console]::Out.WriteLine($m + '|' + [MarkWallpaper]::Get($m) + '|' + [MarkWallpaper]::Rect($m))
   }
+  exit 0
+}
+
+if ($Action -eq 'map') {
+  foreach ($pair in ($Map -split '\*')) {
+    if (-not $pair) { continue }
+    $id, $file = $pair -split '\|', 2
+    if (-not (Test-Path -LiteralPath $file)) { throw "file not found: $file" }
+    [MarkWallpaper]::Set($id, (Resolve-Path -LiteralPath $file).Path)
+  }
+  [Console]::Out.WriteLine('ok')
   exit 0
 }
 

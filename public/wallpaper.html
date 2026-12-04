@@ -13,16 +13,33 @@
         display: grid; place-items: center; overflow: hidden;
       }
       body.light { --bg: linear-gradient(165deg, #fafafa 0%, #ececec 60%, #d9d9d9 100%); --ink: #111; --dim: #666; --card: rgba(0, 0, 0, .04); }
-      .board { display: grid; gap: 2.2vh 3vw; }
-      .board.row { grid-auto-flow: column; }
-      .board.stack { grid-template-columns: repeat(2, minmax(28vw, auto)); }
-      .item { padding: 2.4vh 2vw; border-radius: 1.6vh; background: var(--card); min-width: 20vw; }
-      .head { display: flex; align-items: center; gap: .8vw; font-size: 2.1vh; color: var(--dim); }
-      .head img { width: 2.6vh; height: 2.6vh; border-radius: 50%; }
-      .price { font: 600 5.4vh var(--font-mono); letter-spacing: -.02em; margin: .6vh 0; }
-      .chg { font: 500 2.2vh var(--font-mono); }
-      canvas { width: 100%; height: 7vh; margin-top: 1vh; display: block; }
-      .stamp { position: fixed; right: 3vw; bottom: 3vh; font: 1.6vh var(--font-mono); color: var(--dim); }
+      /* Sizes in vmin so the board fits landscape and portrait monitors alike. */
+      .board { display: grid; gap: 2.4vmin; width: min(92vw, 160vmin); }
+      .board.stack { grid-template-columns: repeat(auto-fit, minmax(min(42vmin, 92vw), 1fr)); }
+      .board.row { grid-template-columns: repeat(auto-fit, minmax(min(26vmin, 92vw), 1fr)); }
+      @media (orientation: portrait) {
+        .board.stack, .board.row { grid-template-columns: 1fr; width: 84vw; }
+      }
+      .item { padding: 3vmin; border-radius: 2.4vmin; background: var(--card); min-width: 0; }
+      .head { display: flex; align-items: center; gap: 1.2vmin; font-size: 2.4vmin; color: var(--dim); white-space: nowrap; overflow: hidden; }
+      .head img { width: 3vmin; height: 3vmin; border-radius: 50%; flex: none; }
+      .price { font: 600 6.4vmin var(--font-mono); letter-spacing: -.02em; margin: .8vmin 0; white-space: nowrap; }
+      .chg { font: 500 2.6vmin var(--font-mono); }
+      candle-spark { --candle-height: 9vmin; --candle-up: #00E676; --candle-down: #FF6B6B; margin-top: 1.4vmin; }
+      .stamp { position: fixed; right: 3vw; bottom: 3vh; font: 1.8vmin var(--font-mono); color: var(--dim); }
+      /* Cards placed by hand (Settings → Wallpaper): absolute, fixed width. */
+      .board.free { position: fixed; inset: 0; width: auto; display: block; }
+      .board.free .item { position: absolute; width: min(34vmin, 90vw); }
+      .drop-target::after { content: 'Drop to place here'; position: fixed; inset: 1.5vmin; border: .5vmin dashed rgba(255,255,255,.6); border-radius: 2vmin; display: grid; place-items: center; font-size: 4vmin; color: rgba(255,255,255,.8); pointer-events: none; }
+      .screen-off .board { opacity: .15; }
+      .screen-off::before { content: 'Mark is off on this monitor: it keeps its own wallpaper'; position: fixed; inset: 0; display: grid; place-items: center; font-size: 3.4vmin; color: rgba(255,255,255,.85); z-index: 3; }
+      .editing .item { cursor: grab; user-select: none; transition: box-shadow .12s; }
+      .editing .item:hover { box-shadow: 0 0 0 .3vmin rgba(255, 255, 255, .35); }
+      .editing .item.dragging { cursor: grabbing; box-shadow: 0 0 0 .4vmin #fff; z-index: 2; }
+      /* Many assets on a short screen: tighten so everything stays visible. */
+      .board.dense .price { font-size: 4.6vmin; }
+      .board.dense .item { padding: 2vmin; }
+      .board.dense candle-spark { --candle-height: 6vmin; }
     </style>
   </head>
   <body>

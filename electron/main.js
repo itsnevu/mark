@@ -201,7 +201,8 @@ function main() {
   }
 
   // ── overlay ──────────────────────────────────────────────────────────────
-  const overlayWidth = () => cfg?.overlayWidth ?? 520;
+  let previewWidth = null; // unsaved width from Settings' live preview
+  const overlayWidth = () => previewWidth ?? cfg?.overlayWidth ?? 520;
 
   function clampToWorkArea(bounds) {
     const area = screen.getDisplayMatching(bounds).workArea;
@@ -215,6 +216,19 @@ function main() {
   function defaultPosition() {
     const area = screen.getPrimaryDisplay().workArea;
     return { x: area.x + area.width - overlayWidth() - 24, y: area.y + 24 };
+  }
+
+  // Cards on monitor n (1 = leftmost): top-right corner of that monitor.
+  function placeOnMonitor(n) {
+    if (!overlay || overlay.isDestroyed() || n === 'auto') return;
+    const displays = screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+    const d = displays[Number(n) - 1];
+    if (!d) return;
+    const cur = overlay.getBounds();
+    if (screen.getDisplayMatching(cur).id === d.id) return; // already there: keep the user's spot
+    const area = d.workArea;
+    overlay.setBounds({ ...cur, x: area.x + area.width - cur.width - 24, y: area.y + 24 });
+    saveWindowState();
   }
 
   function saveWindowState() {
@@ -306,7 +320,9 @@ function main() {
     rebuildTrayMenu();
   }
 
+  let clickThrough = false;
   function applyClickThrough(on) {
+    clickThrough = on;
     if (!overlay || overlay.isDestroyed()) return;
     overlay.setIgnoreMouseEvents(on, { forward: true });
   }
@@ -367,6 +383,10 @@ function main() {
       }
       case 'menu':
         overlayMenu().popup({ window: overlay });
+        break;
+      case 'interactive':
+        // Click-through on: the page asks to catch clicks while the pointer is over a button / the picker.
+        if (clickThrough) overlay.setIgnoreMouseEvents(!msg.on, { forward: true });
         break;
       case 'expand':
         // The page reports its new height through 'size'; only take focus for typing.
@@ -570,9 +590,14 @@ function main() {
   }
 
   // ── alarm ────────────────────────────────────────────────────────────────
+  let alarmTimer = null;
+  let alarmNote = null;
   function onAlarm(next) {
     alarm = next;
+    clearTimeout(alarmTimer);
     if (!next) {
+      alarmNote?.close();
+      alarmNote = null;
       sound.stop();
       speech.stop();
       tray?.setImage(trayImage(false));
@@ -587,10 +612,22 @@ function main() {
       sound.play({ sound: next.sound, volume: cfg.alerts.volume, loop: next.loop, customFile: cfg.alerts.customSound });
     }
     if (next.notify && Notification.isSupported()) {
-      const n = new Notification({ title: next.title, body: next.body ?? '', urgency: 'critical', icon: ICON });
+      alarmNote?.close();
+      const n = new Notification({
+        title: next.title,
+        body: next.body ?? '',
+        urgency: 'critical',
+        icon: ICON,
+        actions: [{ type: 'button', text: 'Stop alarm' }, { type: 'button', text: 'Snooze 1 hour' }],
+      });
+      n.on('action', (_e, index) => (index === 1 ? api?.snoozeAlarms() : api?.acknowledgeAlarm()));
       n.on('click', () => showSettings('alerts'));
       n.show();
+      alarmNote = n;
     }
+    // Stops by itself after alerts.autoStopSec (0 = ring until stopped).
+    const sec = cfg.alerts.autoStopSec ?? 30;
+    if (sec > 0) alarmTimer = setTimeout(() => api?.acknowledgeAlarm(), sec * 1000);
     if (cfg.features.trayIcon) tray?.setImage(trayImage(true));
     rebuildTrayMenu();
   }
@@ -612,6 +649,8 @@ function main() {
 
   function applyFeatures(next) {
     const prevOverlayWidth = cfg?.overlayWidth;
+    previewWidth = null; // saved: the real value wins
+    const prevMonitor = cfg?.overlayMonitor;
     cfg = next;
     const s = snapshot(next);
     const changed = (k) => applied[k] !== s[k];
@@ -623,10 +662,15 @@ function main() {
       else watcher.stop(); // kills fullscreen-watch.ps1
     }
     if (changed('ambilight')) (s.ambilight ? ambilight.open() : ambilight.close());
-    if (changed('wallpaper')) wallpaper.apply(next, Boolean(s.wallpaper));
+    if (changed('wallpaper')) {
+      wallpaper.apply(next, Boolean(s.wallpaper));
+      // Switched off: put the user's own wallpaper back instead of leaving the last price board.
+      if (!s.wallpaper) wallpaper.restore().catch(() => {}); // nothing saved = nothing to undo
+    }
     if (changed('updates')) (s.updates ? updater.start() : updater.stop());
     if (changed('voice') && !s.voice) speech.stop();
     if (changed('trayIcon') && !s.trayIcon) tray?.setImage(trayImage(false));
+    if (prevMonitor !== next.overlayMonitor) placeOnMonitor(next.overlayMonitor);
     if (prevOverlayWidth !== next.overlayWidth && overlay && !overlay.isDestroyed()) {
       overlay.setBounds(clampToWorkArea({ ...overlay.getBounds(), width: next.overlayWidth }));
     }
@@ -692,8 +736,20 @@ function main() {
       if (result.canceled || !result.filePaths[0]) return { file: null };
       return { file: sound.importFile(result.filePaths[0]) };
     },
-    wallpaperNow: async () => ({ file: path.basename(await wallpaper.generate(cfg)) }),
+    pickImage: async () => {
+      const result = await dialog.showOpenDialog(settingsWin ?? undefined, {
+        title: 'Choose a picture for this monitor',
+        properties: ['openFile'],
+        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'webp'] }],
+      });
+      return { file: result.canceled ? null : (result.filePaths[0] ?? null) };
+    },
+    wallpaperNow: async () => {
+      const file = await wallpaper.generate(cfg); // null when every monitor is switched off
+      return { file: file ? path.basename(file) : null };
+    },
     wallpaperRestore: async () => wallpaper.restore(),
+    monitors: async () => ({ monitors: await wallpaper.monitors() }),
     checkUpdates: async () => {
       if (!cfg.features.updates) return { message: 'Updates are turned off' };
       return updater.check();
@@ -701,6 +757,16 @@ function main() {
     updateStatus: async () => updater.state(),
     pauseAll: async ({ on }) => togglePause(Boolean(on)),
     pauseState: async () => ({ paused: isPaused() }),
+    // GET: state; POST { on }: change it (same as the tray's "Start with Windows").
+    startup: async (body) => {
+      if (body && typeof body.on === 'boolean') {
+        prefs.openAtLogin = body.on;
+        savePrefs();
+        applyLoginItem();
+        rebuildTrayMenu();
+      }
+      return { on: Boolean(prefs.openAtLogin) };
+    },
   };
 
   // ── server ───────────────────────────────────────────────────────────────
@@ -717,6 +783,11 @@ function main() {
         version: app.getVersion(),
         launchOverlay: () => setOverlayVisible(true),
         onConfig: applyFeatures,
+        // Unsaved preview from Settings: only the overlay's width follows (features stay as saved).
+        onPreview: (c) => {
+          previewWidth = c.overlayWidth;
+          if (overlay && !overlay.isDestroyed()) overlay.setBounds(clampToWorkArea({ ...overlay.getBounds(), width: c.overlayWidth }));
+        },
         onAlarm,
         actions,
       },

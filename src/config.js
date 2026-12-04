@@ -41,11 +41,13 @@ export const DEFAULTS = Object.freeze({
   columns: 3,
   tickerSpeed: 40,
   overlayWidth: 520,
+  overlayMonitor: 'auto', // 'auto' = where you drag it; '1'..'8' = monitor n, left to right
   symbolOrder: [...DEFAULT_WATCH],
   logos: { on: true, size: 14, source: 'cdn' },
   alerts: {
     enabled: true,
     volume: 0.8,
+    autoStopSec: 30,
     customSound: '',
     quietHours: { enabled: false, from: '23:00', to: '07:00' },
     voice: { enabled: false, rate: 0, volume: 80, voice: '' },
@@ -53,7 +55,9 @@ export const DEFAULTS = Object.freeze({
   },
   autoHide: { enabled: true, mode: 'fullscreen', delayMs: 400, allowList: [] },
   updates: { enabled: true, channel: 'stable' },
-  wallpaper: { enabled: false, intervalMin: 60, theme: 'dark', layout: 'stack', spark: true },
+  // screens: per-monitor content. id = Windows monitor device path; symbols = what that
+  // monitor shows (empty = the watchlist); cards = dragged positions as fractions of the screen.
+  wallpaper: { enabled: false, intervalMin: 60, theme: 'dark', layout: 'stack', spark: true, screens: [] },
   ambilight: { enabled: false, intensity: 0.5, thickness: 64, smoothing: 0.08 },
   features: {
     overlay: true,
@@ -82,6 +86,7 @@ export const LIMITS = {
   tickerSpeed: [10, 120],
   overlayWidth: [320, 900],
   'alerts.volume': [0, 1],
+  'alerts.autoStopSec': [0, 300],
   'voice.rate': [-10, 10],
   'voice.volume': [0, 100],
   windowMin: [1, 60],
@@ -140,6 +145,7 @@ export function validate(input) {
   const out = {};
   for (const key of ['fontSize', 'rowGap', 'itemGap', 'opacity', 'letterSpacing']) out[key] = range(key, src[key], LIMITS[key]);
   for (const key of ['decimals', 'weight', 'columns', 'tickerSpeed', 'overlayWidth']) out[key] = range(key, src[key], LIMITS[key], true);
+  out.overlayMonitor = /^(auto|[1-8])$/.test(String(src.overlayMonitor ?? 'auto')) ? String(src.overlayMonitor ?? 'auto') : (errors.push('overlayMonitor must be "auto" or 1-8'), undefined);
   if (out.weight !== undefined && out.weight % 100 !== 0) errors.push('weight must be a multiple of 100');
 
   out.fontFamily = oneOf('fontFamily', src.fontFamily, FONTS);
@@ -175,6 +181,7 @@ export function validate(input) {
   const alerts = {
     enabled: bool('alerts.enabled', a.enabled),
     volume: range('alerts.volume', a.volume, LIMITS['alerts.volume']),
+    autoStopSec: range('alerts.autoStopSec', a.autoStopSec ?? 30, LIMITS['alerts.autoStopSec'], true),
     customSound: typeof a.customSound === 'string' && /^[\w.-]{0,80}$/.test(a.customSound) ? a.customSound : (errors.push('alerts.customSound must be a plain file name'), undefined),
     quietHours: {
       enabled: bool('alerts.quietHours.enabled', a.quietHours?.enabled),
@@ -244,7 +251,30 @@ export function validate(input) {
     theme: oneOf('wallpaper.theme', w.theme, ['dark', 'light']),
     layout: oneOf('wallpaper.layout', w.layout, ['row', 'stack']),
     spark: bool('wallpaper.spark', w.spark),
+    screens: [],
   };
+
+  if (!Array.isArray(w.screens) || w.screens.length > 8) errors.push('wallpaper.screens must be a list of at most 8 monitors');
+  else {
+    w.screens.forEach((sc, i) => {
+      const p = 'wallpaper.screens[' + i + '].';
+      if (!isObj(sc)) return errors.push(p.slice(0, -1) + ' must be an object');
+      if (typeof sc.id !== 'string' || !sc.id || sc.id.length > 300) return errors.push(p + 'id must be a monitor id');
+      const symbols = Array.isArray(sc.symbols) ? [...new Set(sc.symbols.map((x) => String(x).toUpperCase()))] : null;
+      if (!symbols || symbols.length > MAX_WATCH || symbols.some((x) => !bySymbol.has(x))) return errors.push(p + 'symbols must be up to ' + MAX_WATCH + ' catalog symbols');
+      const cards = {};
+      for (const [sym, pos] of Object.entries(isObj(sc.cards) ? sc.cards : {})) {
+        const ok = bySymbol.has(sym) && isObj(pos) && [pos.x, pos.y].every((v) => typeof v === 'number' && v >= 0 && v <= 1);
+        if (!ok) return errors.push(p + 'cards.' + sym + ' must be { x, y } between 0 and 1');
+        cards[sym] = { x: Math.round(pos.x * 10000) / 10000, y: Math.round(pos.y * 10000) / 10000 };
+      }
+      const theme = sc.theme === undefined ? null : sc.theme;
+      if (theme !== null && theme !== 'dark' && theme !== 'light') return errors.push(p + 'theme must be "dark", "light" or null');
+      const color = typeof sc.color === 'string' && /^(#[0-9a-fA-F]{6})?$/.test(sc.color) ? sc.color : '';
+      const image = typeof sc.image === 'string' && sc.image.length <= 400 && /\.(png|jpe?g|bmp|webp)$/i.test(sc.image) ? sc.image : '';
+      out.wallpaper.screens.push({ id: sc.id, name: typeof sc.name === 'string' ? sc.name.slice(0, 40) : '', symbols, cards, theme, off: sc.off === true, color, image });
+    });
+  }
 
   const g = src.ambilight;
   out.ambilight = {

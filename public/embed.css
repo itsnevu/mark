@@ -108,7 +108,7 @@ html.embed:hover body { background: rgba(28, 32, 38, 0.5); }
 .embed .card .chg.up { color: var(--up); }
 .embed .card .chg.down { color: var(--down); }
 .embed .card .idr { display: none; opacity: 0.75; }
-.embed .card canvas { display: none; }
+.embed .card candle-spark { display: none; }
 
 .cfg-no-sym.embed .card .sym,
 .cfg-no-usd.embed .card .usd,

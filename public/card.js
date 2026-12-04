@@ -1,3 +1,5 @@
+import './candle-spark.js';
+
 // card.js: dashboard (/) and overlay (/?embed=1). The watchlist is config.symbolOrder,
 // so every window (overlay, dashboard, Settings preview) shows the same assets.
 const grid = document.getElementById('grid');
@@ -130,13 +132,26 @@ function makeCard(symbol) {
     <div class="idr"></div>
     <div class="chg">—</div>
     <button class="drop" title="Remove" aria-label="Remove ${symbol}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    <canvas height="44"></canvas>
+    <candle-spark class="spark" symbol="${symbol}"></candle-spark>
   `;
   const img = el.querySelector('.logo');
   img.onerror = () => (img.style.visibility = 'hidden');
   img.onload = () => (img.style.visibility = '');
   if (cfg) img.src = logoSrc(symbol);
   if (EMBED) el.querySelector('.name').textContent = symbol;
+  else {
+    // 24 h candles; the percentage is taken from the same candles so they always agree.
+    const spark = el.querySelector('candle-spark');
+    spark.setAttribute('auto', '');
+    spark.addEventListener('candles', (e) => {
+      el.dataset.candles = '1';
+      setChange(el, e.detail.changePct);
+    });
+    spark.addEventListener('candles-error', () => {
+      delete el.dataset.candles;
+      spark.setLine(lastData?.history?.[symbol] ?? []);
+    });
+  }
   el.querySelector('.drop').onclick = () => {
     if (watch().length <= 1) return;
     setWatch(watch().filter((s) => s !== symbol));
@@ -183,24 +198,12 @@ function syncGrid() {
   if (cfg && !list.length) grid.insertAdjacentHTML('beforeend', '<p class="empty">no assets watched yet</p>');
 }
 
-function drawSpark(canvas, series) {
-  const ctx = canvas.getContext('2d');
-  const w = (canvas.width = canvas.clientWidth || 200);
-  const h = (canvas.height = 44);
-  ctx.clearRect(0, 0, w, h);
-  if (series.length < 2) return;
-  const min = Math.min(...series);
-  const span = Math.max(...series) - min || 1;
-  ctx.beginPath();
-  series.forEach((v, i) => {
-    const x = (i / (series.length - 1)) * w;
-    const y = h - ((v - min) / span) * (h - 6) - 3;
-    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  });
-  ctx.strokeStyle = series.at(-1) >= series[0] ? (cfg?.upColor ?? '#3ddc97') : (cfg?.downColor ?? '#ff5f6d');
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+function setChange(el, pct) {
+  const chg = el.querySelector('.chg');
+  chg.className = 'chg ' + (pct == null ? '' : pct >= 0 ? 'up' : 'down');
+  chg.textContent = pct == null ? '—' : (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
 }
+
 
 function render(data) {
   lastData = data;
@@ -209,10 +212,10 @@ function render(data) {
     if (!el) continue;
     el.querySelector('.usd').textContent = money(asset.usd, data);
     el.querySelector('.idr').textContent = secondary(asset.usd, data);
-    const chg = el.querySelector('.chg');
-    chg.className = 'chg ' + (asset.change24h == null ? '' : asset.change24h >= 0 ? 'up' : 'down');
-    chg.textContent = asset.change24h == null ? '—' : (asset.change24h >= 0 ? '+' : '') + asset.change24h.toFixed(2) + '%';
-    if (!EMBED) drawSpark(el.querySelector('canvas'), data.history?.[asset.symbol] ?? []);
+    // Cards with candles keep the candle-based change; others use the market's 24 h change.
+    if (!el.dataset.candles) setChange(el, asset.change24h);
+    const spark = el.querySelector('candle-spark');
+    if (!EMBED && spark && spark.mode === 'line') spark.setLine(data.history?.[asset.symbol] ?? []);
   }
 
   const age = data.ageMs ?? Infinity;
@@ -362,6 +365,19 @@ function setPicker(open) {
 }
 
 document.getElementById('add').onclick = () => setPicker(picker.hidden);
+
+// Click-through overlays still need their buttons: ask the host to take clicks while
+// the pointer is over something clickable (or the picker is open).
+if (EMBED) {
+  let inter = false;
+  addEventListener('mousemove', (e) => {
+    const want = !picker.hidden || Boolean(e.target.closest?.('button, input, label, .picker, .drop'));
+    if (want !== inter) post({ type: 'interactive', on: (inter = want) });
+  });
+  document.addEventListener('mouseleave', () => {
+    if (inter && picker.hidden) post({ type: 'interactive', on: (inter = false) });
+  });
+}
 document.getElementById('close').onclick = () => setPicker(false);
 search.oninput = paintOptions;
 search.addEventListener('keydown', (e) => e.key === 'Escape' && setPicker(false));

@@ -69,7 +69,7 @@ h1 span { color: var(--dim); }
 .card .chg { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .card .chg.up { color: var(--up); }
 .card .chg.down { color: var(--down); }
-.card canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44px; opacity: 0.55; }
+.card candle-spark { position: absolute; left: 0; right: 0; bottom: 0; --candle-height: 44px; --candle-up: #00E676; --candle-down: #FF6B6B; opacity: 0.8; }
 
 .card .drop {
   position: absolute; top: 10px; right: 10px; width: 22px; height: 22px;

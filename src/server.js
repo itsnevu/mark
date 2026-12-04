@@ -3,12 +3,14 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { exec, execFile, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fetchLive } from './live.js';
 import { fetchSnapshot } from './providers.js';
 import { readCache, writeCache } from './cache.js';
 import { CATALOG, GROUPS, MAX_WATCH } from './catalog.js';
 import { FONTS, LIMITS, MAX_RULES, SOUNDS, catalogForEditor, defaults, flushConfig, loadConfig, saveConfig, validate } from './config.js';
 import { getLogo } from './logos.js';
 import { CURRENCIES, getFx, startFx, stopFx } from './fx.js';
+import { getOhlc, providerStatus } from './ohlc.js';
 import {
   acknowledge,
   activeAlarm,
@@ -23,7 +25,8 @@ import {
 } from './alerts.js';
 
 // Never below 10 s: the free CoinGecko API is rate-limited.
-const TICK = Math.max(10_000, Number(process.env.TICK_MS ?? 15_000));
+const TICK = Math.max(10_000, Number(process.env.TICK_MS ?? 20_000));
+const LIVE_TICK = Math.max(2_000, Number(process.env.LIVE_TICK_MS ?? 5_000)); // exchange prices
 const STALE = Number(process.env.STALE_MS ?? 60_000);
 const HISTORY_MS = 61 * 60_000; // alerts look back up to 60 minutes
 const SPARK_POINTS = 60;
@@ -53,8 +56,8 @@ const clients = new Set();
 const history = new Map(); // symbol → [{ t, p }] in USD
 let state = { at: 0, assets: [], error: null };
 
-function frame() {
-  const watch = new Set(config.symbolOrder);
+function frame(all = false) {
+  const watch = all ? new Set(state.assets.map((a) => a.symbol)) : new Set(config.symbolOrder);
   const body = JSON.stringify({
     at: state.at,
     ageMs: state.at ? Date.now() - state.at : null,
@@ -136,9 +139,47 @@ function overlayRunning() {
   });
 }
 
+let base = null; // last CoinGecko snapshot (price + 24 h change)
+let live = new Map(); // symbol → exchange price, refreshed every LIVE_TICK
+
+// CoinGecko row, with the price replaced by the exchange price when it is sane;
+// the 24 h change is rescaled to that price.
+function merge(assets) {
+  return assets.map((a) => {
+    const p = live.get(a.symbol);
+    if (p == null || a.usd == null || Math.abs(p / a.usd - 1) > 0.25) return a;
+    const change24h = a.change24h == null ? null : ((1 + a.change24h / 100) * (p / a.usd) - 1) * 100;
+    return { ...a, usd: p, change24h };
+  });
+}
+
+async function liveTick() {
+  base ??= state.assets?.length ? state.assets : null; // CoinGecko not back yet: start from the cache
+  if (!base) return;
+  const next = await fetchLive();
+  if (!next.size) return;
+  live = next;
+  record(merge(base));
+  evaluate({ cfg: config, history, stateAt: state.at, tickMs: LIVE_TICK });
+  broadcast();
+}
+
+function record(assets) {
+  const now = Date.now();
+  state = { at: now, assets, error: null };
+  for (const a of assets) {
+    if (a.usd == null) continue;
+    const series = history.get(a.symbol) ?? [];
+    series.push({ t: now, p: a.usd });
+    while (series.length && now - series[0].t > HISTORY_MS) series.shift();
+    history.set(a.symbol, series);
+  }
+}
+
 async function tick() {
   try {
-    const assets = await fetchSnapshot(); // one request for the whole catalog
+    base = await fetchSnapshot(); // one request for the whole catalog
+    const assets = merge(base);
     const now = Date.now();
     state = { at: now, assets, error: null };
     for (const a of assets) {
@@ -248,7 +289,44 @@ async function handle(req, res) {
     return json(res, 200, config);
   }
 
+  // Live preview: show unsaved settings on the real overlay without writing them.
+  // { revert: true } goes back to the saved config.
+  if (url.pathname === '/api/config/preview' && req.method === 'POST') {
+    if (!localOnly(req) || !trusted(req)) return json(res, 403, { errors: ['local pages only'] });
+    let input;
+    try {
+      input = JSON.parse(await readBody(req));
+    } catch (err) {
+      return json(res, 400, { errors: [`invalid JSON: ${err.message}`] });
+    }
+    if (input?.revert) {
+      push(configFrame());
+      hooks.onPreview?.(config);
+      return json(res, 200, { ok: true });
+    }
+    const result = validate(input);
+    if (result.errors) return json(res, 400, { errors: result.errors });
+    push(`event: config
+data: ${JSON.stringify(result.value)}
+
+`);
+    hooks.onPreview?.(result.value);
+    return json(res, 200, { ok: true });
+  }
+
   if (url.pathname === '/api/fx') return json(res, 200, getFx());
+
+  // 24 h candles for one symbol (cached server-side, see ohlc.js).
+  if (url.pathname === '/api/ohlc/providers') return json(res, 200, providerStatus());
+
+  if (url.pathname === '/api/ohlc') {
+    const sym = String(url.searchParams.get('symbol') ?? '').toUpperCase();
+    try {
+      return json(res, 200, await getOhlc(sym));
+    } catch (err) {
+      return json(res, 400, { error: err.message });
+    }
+  }
 
   if (url.pathname === '/api/alarm' && req.method === 'GET') {
     return json(res, 200, { alarm: activeAlarm(), snoozedUntil: snoozeUntil() });
@@ -331,7 +409,8 @@ async function handle(req, res) {
   }
 
   if (url.pathname === '/api/snapshot') {
-    return send(res, 200, 'application/json', frame().slice(6));
+    // ?all=1: every asset (the wallpaper can show assets outside the watchlist).
+    return send(res, 200, 'application/json', frame(url.searchParams.get('all') === '1').slice(6));
   }
 
   if (url.pathname === '/api/stream') {
@@ -407,9 +486,11 @@ export async function startServer({ port = 7777, host = '127.0.0.1', hooks: desk
 
   tick();
   const timer = setInterval(tick, TICK);
+  const liveTimer = setInterval(() => liveTick().catch(() => {}), LIVE_TICK);
 
   async function close() {
     clearInterval(timer);
+    clearInterval(liveTimer);
     stopFx();
     for (const res of clients) res.end();
     clients.clear();

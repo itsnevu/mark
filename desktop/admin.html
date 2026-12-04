@@ -51,9 +51,14 @@
 
       <!-- column 3: preview -->
       <section class="col col-preview" aria-label="Preview">
-        <div class="preview-sticky">
+        <div class="preview-sticky" id="overlayPreview">
           <div class="preview-bar">
-            <div class="seg" role="group" aria-label="Preview backdrop">
+            <div class="seg mode-seg" role="group" aria-label="Preview mode">
+              <button type="button" data-mode="overlay" class="on">Overlay</button>
+              <button type="button" data-mode="wallpaper"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14h5M8 11.5V14"/></svg>Monitors</button>
+            </div>
+            <span class="bg-lbl muted-note" title="Only the background behind this preview, to check readability. It does not change the overlay.">Test background</span>
+            <div class="seg bg-seg" role="group" aria-label="Preview backdrop (test only, does not change the overlay)">
               <button type="button" data-bg="dark" class="on">Dark</button>
               <button type="button" data-bg="light">Light</button>
               <button type="button" data-bg="photo">Photo</button>
@@ -69,10 +74,57 @@
           <p class="caption">This is the real render, identical to the overlay.</p>
         </div>
 
+        <!-- Wallpaper editor: monitors, per-monitor assets, drag-and-drop cards -->
+        <div id="wpEditor" class="wp-editor" hidden>
+          <p class="wp-step"><b>1</b> Pick a monitor</p>
+          <div id="monitorMap" class="monitor-map" role="radiogroup" aria-label="Monitors"></div>
+          <p id="monitorNote" class="muted-note"></p>
+          <p id="wpFeatureOff" class="banner" hidden>The Wallpaper feature is off, so nothing changes on your desktop. <button type="button" class="btn primary" id="wpTurnOn">Turn on</button></p>
+          <label class="wp-onoff"><input type="checkbox" id="wpOn" /> Show Mark wallpaper on this monitor</label>
+          <div id="wpOffRow" class="wp-onoff" hidden>
+            <span>When off, this monitor shows:</span>
+            <select id="wpOffMode"><option value="">Its own wallpaper</option><option value="image">Picture from my PC…</option><option value="color">Solid color</option></select>
+            <input type="color" id="wpColor" value="#000000" aria-label="Solid color" />
+            <button type="button" class="btn" id="wpPick">Choose picture…</button>
+            <span id="wpImageName" class="muted-note"></span>
+          </div>
+          <p class="wp-step"><b>2</b> Drag assets onto the monitor below</p>
+          <div class="search wp-find">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
+            <input id="wpFind" type="search" placeholder="Search assets" aria-label="Search assets" autocomplete="off" />
+          </div>
+          <div id="wpPalette" class="wp-palette" aria-label="Assets you can drag"></div>
+          <div class="wp-controls">
+            <div class="wp-assets">
+              <span class="lbl">On this monitor (× to remove)</span>
+              <div id="wpChips" class="chips"></div>
+              <div class="row">
+                <label class="sr" for="wpAdd">Add asset to this monitor</label>
+                <select id="wpAdd"></select>
+                <button type="button" class="btn" id="wpUseWatch">Use watchlist</button>
+              </div>
+            </div>
+            <div class="wp-theme">
+              <span class="lbl" id="wpThemeLbl">Theme</span>
+              <div class="seg" role="group" aria-labelledby="wpThemeLbl" id="wpTheme">
+                <button type="button" data-v="">Default</button>
+                <button type="button" data-v="dark">Dark</button>
+                <button type="button" data-v="light">Light</button>
+              </div>
+            </div>
+          </div>
+          <div id="wpStage" class="wp-stage"><iframe id="wpFrame" title="Wallpaper editor"></iframe></div>
+          <p class="wp-step"><b>3</b> Move the cards, then click Save</p>
+          <p class="caption">Drag cards to move them. This is exactly what this monitor will show.</p>
+          <div class="row">
+            <button type="button" class="btn" id="wpAuto" title="Forget the dragged positions on this monitor and line the cards up automatically">Reset card positions</button>
+          </div>
+        </div>
+
         <div class="actions">
           <button type="button" id="save" class="btn primary">Save<span class="dirty" aria-hidden="true"></span></button>
-          <button type="button" id="reload" class="btn">Reload from disk</button>
-          <button type="button" id="reset" class="btn">Reset to defaults</button>
+          <button type="button" id="reload" class="btn" title="Throw away unsaved changes">Undo changes</button>
+          <button type="button" id="reset" class="btn ghost" title="Back to factory settings">Reset all</button>
           <button type="button" id="launch" class="btn">Show overlay</button>
         </div>
         <div id="confirm" class="confirm" hidden>
@@ -80,7 +132,6 @@
           <button type="button" id="confirmYes" class="btn primary">Discard and continue</button>
           <button type="button" id="confirmNo" class="btn">Cancel</button>
         </div>
-        <p class="hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close picker · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>R</kbd> reload</p>
       </section>
     </main>
 

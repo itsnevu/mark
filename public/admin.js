@@ -2,7 +2,6 @@
 // Every change previews instantly; it is saved after 400 ms idle (or Ctrl+S).
 const $ = (sel, root = document) => root.querySelector(sel);
 const ACTION = { 'content-type': 'application/json', 'x-mark-action': '1' };
-const SAVE_IDLE_MS = 400;
 
 let meta = null; // { defaults, limits, fonts, currencies, catalog, groups, ... }
 let cfg = null;
@@ -26,9 +25,13 @@ const uid = () => 'r' + Math.random().toString(36).slice(2, 9);
 const assetMeta = (sym) => meta.catalog.find((c) => c.symbol === sym) ?? { symbol: sym, name: sym, group: '' };
 const logo = (sym) => `/logo/${sym}.png?s=${cfg?.logos.source ?? 'cdn'}`;
 
+let statusTimer = null;
 function status(text, kind = '') {
   statusEl.textContent = text;
   statusEl.className = 'status ' + kind;
+  // Short-lived toast; warnings (unsaved changes) and errors stay until replaced.
+  clearTimeout(statusTimer);
+  if (kind !== 'warn' && kind !== 'err') statusTimer = setTimeout(() => (statusEl.textContent = ''), 4000);
 }
 
 async function desktop(name, body) {
@@ -46,9 +49,14 @@ function changed({ repaint = false } = {}) {
   frame.style.width = `${cfg.overlayWidth}px`;
   if (repaint) paintAll();
   else refreshState();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, SAVE_IDLE_MS);
+  // Nothing is written until the Save button (or Ctrl+S) is pressed, but the real
+  // overlay previews the change right away.
+  status('Previewing: click Save to keep these changes', 'warn');
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => fetch('/api/config/preview', { method: 'POST', headers: ACTION, body: JSON.stringify(cfg) }).catch(() => {}), 120);
 }
+let previewTimer = null;
+const revertPreview = () => fetch('/api/config/preview', { method: 'POST', headers: ACTION, body: '{"revert":true}' }).catch(() => {});
 
 function save() {
   clearTimeout(saveTimer);
@@ -62,6 +70,13 @@ function save() {
       if (!res.ok) throw new Error((data.errors ?? ['save failed']).join(' · '));
       if (!dirty) document.body.classList.remove('is-dirty');
       status(`Saved ${new Date().toLocaleTimeString('en-GB')}`, 'ok');
+      // One Save does everything: the desktop wallpaper follows right away.
+      if (meta.desktop && cfg.features.wallpaper) {
+        status('Saved · updating wallpaper…');
+        desktop('wallpaperNow', {})
+          .then(() => status(`Saved ${new Date().toLocaleTimeString('en-GB')} · wallpaper updated`, 'ok'))
+          .catch((err) => status(`Saved, but the wallpaper failed: ${err.message}`, 'err'));
+      }
     } catch (err) {
       dirty = true;
       status(err.message, 'err');
@@ -198,6 +213,7 @@ const GROUPS = () => [
   {
     id: 'features',
     title: 'Features',
+    items: [{ t: 'html', html: '<button type="button" class="btn primary wide" id="openMonitors" title="Choose which monitors get the wallpaper and place the cards"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14h5M8 11.5V14"/></svg>Monitors &amp; wallpaper</button>' }],
     build: buildFeatures,
   },
   {
@@ -248,6 +264,7 @@ const GROUPS = () => [
       { t: 'slider', path: 'columns', label: 'Columns', step: 1, when: () => cfg.layout === 'grid' },
       { t: 'slider', path: 'tickerSpeed', label: 'Ticker loop', step: 1, when: () => cfg.layout === 'ticker' },
       { t: 'slider', path: 'overlayWidth', label: 'Overlay width', step: 10 },
+      { t: 'select', path: 'overlayMonitor', label: 'Show cards on', options: [['auto', 'Where I drag it'], ...Array.from({ length: meta.monitorCount ?? 1 }, (_, i) => [String(i + 1), `Monitor ${i + 1}${i === 0 ? ' (left)' : i === (meta.monitorCount ?? 1) - 1 ? ' (right)' : ''}`])] },
       { t: 'seg', path: 'align', label: 'Position', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
     ],
   },
@@ -257,6 +274,7 @@ const GROUPS = () => [
     feature: 'alerts',
     items: [
       { t: 'slider', path: 'alerts.volume', label: 'Volume', step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
+      { t: 'slider', path: 'alerts.autoStopSec', label: 'Auto-stop alarm after', step: 5, lim: [0, 300], fmt: (v) => (v ? `${v}s` : 'Off (5 min max)') },
       { t: 'switch', path: 'alerts.quietHours.enabled', label: 'Quiet hours' },
       { t: 'time2', label: 'Quiet from / to' },
       { t: 'html', html: '<div class="row"><button type="button" class="btn" id="pickSound">Choose custom sound…</button><span id="customSound" class="muted-note"></span></div>' },
@@ -293,7 +311,7 @@ const GROUPS = () => [
       { t: 'seg', path: 'wallpaper.theme', label: 'Theme', options: [['dark', 'Dark'], ['light', 'Light']] },
       { t: 'seg', path: 'wallpaper.layout', label: 'Arrangement', options: [['row', 'Row'], ['stack', 'Stack']] },
       { t: 'switch', path: 'wallpaper.spark', label: 'Sparklines' },
-      { t: 'html', html: '<div class="row"><button type="button" class="btn" id="wpNow">Create now</button><button type="button" class="btn" id="wpRestore">Restore original wallpaper</button></div>' },
+      { t: 'html', html: '<div class="row"><button type="button" class="btn primary" id="wpMonitors">Choose monitors &amp; place cards →</button></div><div class="row"><button type="button" class="btn" id="wpNow">Create now</button><button type="button" class="btn" id="wpRestore">Restore original wallpaper</button></div>' },
     ],
   },
   {
@@ -433,6 +451,19 @@ function buildFeatures(body) {
   desktop('pauseState').then((r) => (pauseInput.checked = Boolean(r.paused))).catch(() => (pause.hidden = true));
   body.appendChild(pause);
 
+  // Start with Windows: Mark comes back after a restart exactly as you left it.
+  const boot = control({ t: 'html', html: '' });
+  boot.className = 'ctl ctl-switch';
+  boot.innerHTML = `<label class="switch strong" for="startup"><span>Start with Windows<small>Back on after restart, same as you left it</small></span><input id="startup" type="checkbox" role="switch" /><i aria-hidden="true"></i></label>`;
+  const bootInput = boot.querySelector('input');
+  boot._sync = () => {};
+  bootInput.onchange = () =>
+    desktop('startup', { on: bootInput.checked })
+      .then((r) => (bootInput.checked = Boolean(r.on)))
+      .catch((err) => status(err.message, 'err'));
+  desktop('startup').then((r) => (bootInput.checked = Boolean(r.on))).catch(() => (boot.hidden = true));
+  body.appendChild(boot);
+
   for (const [key, label, note] of FEATURES) {
     const wrap = control({ t: 'html', html: '' });
     const id = `f-${key}`;
@@ -556,11 +587,15 @@ function paintAll() {
   const scroll = root.parentElement.scrollTop;
   root.innerHTML = '';
   for (const g of GROUPS()) {
-    const sec = document.createElement('section');
+    // Collapsible sections: only the essentials start open, so the page is not a wall of sliders.
+    const sec = document.createElement('details');
     sec.className = 'group';
     sec.dataset.group = g.id;
     if (g.feature) sec.dataset.feature = g.feature;
-    sec.innerHTML = `<h2>${g.title}</h2>`;
+    const remembered = localStorage.getItem(`mark.open.${g.id}`);
+    sec.open = remembered == null ? ['features', 'alerts'].includes(g.id) : remembered === '1';
+    sec.addEventListener('toggle', () => localStorage.setItem(`mark.open.${g.id}`, sec.open ? '1' : '0'));
+    sec.innerHTML = `<summary><h2>${g.title}</h2></summary>`;
     const body = document.createElement('div');
     body.className = 'group-body';
     for (const item of g.items ?? []) body.appendChild(control(item));
@@ -583,7 +618,7 @@ function refreshState() {
   for (const sec of document.querySelectorAll('.group[data-feature]')) {
     const off = !cfg.features[sec.dataset.feature];
     sec.classList.toggle('muted', off);
-    for (const el of sec.querySelectorAll('input, select, textarea, button')) el.disabled = off;
+    for (const el of sec.querySelectorAll('input, select, textarea, button')) el.disabled = off && el.id !== 'wpMonitors';
   }
   $('#customSound') && ($('#customSound').textContent = cfg.alerts.customSound ? `Custom: ${cfg.alerts.customSound}` : 'No custom sound');
   paintFx();
@@ -594,7 +629,7 @@ function paintFx() {
   if (!note || !meta.fx) return;
   const mins = meta.fx.at ? Math.round((Date.now() - meta.fx.at) / 60_000) : null;
   note.textContent = meta.fx.estimated
-    ? '⚠ Using estimated rates (offline, no cache yet).'
+    ? 'Using estimated rates (offline, no cache yet).'
     : `Rates updated ${mins == null ? '—' : mins < 1 ? 'just now' : `${mins} min ago`}. Alerts always use USD.`;
   note.classList.toggle('warn', meta.fx.estimated);
 }
@@ -613,6 +648,8 @@ function wireExtras() {
   });
   $('#testVoice') && ($('#testVoice').onclick = () =>
     desktop('speak', { text: 'Bitcoin down 5.2 percent', voice: cfg.alerts.voice }).catch((err) => status(err.message, 'err')));
+  $('#openMonitors') && ($('#openMonitors').onclick = () => { document.querySelector('[data-mode="wallpaper"]')?.click(); $('#wpEditor').scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'end' }); });
+  $('#wpMonitors') && ($('#wpMonitors').onclick = () => document.querySelector('[data-mode="wallpaper"]')?.click());
   $('#wpNow') && ($('#wpNow').onclick = () => {
     status('Creating wallpaper…');
     desktop('wallpaperNow', {}).then((r) => status(`Wallpaper set: ${r.file ?? 'done'}`, 'ok')).catch((err) => status(err.message, 'err'));
@@ -647,6 +684,7 @@ async function reloadConfig(force = false) {
   const data = await res.json();
   meta = data;
   cfg = structuredClone(data.config);
+  if (dirty) revertPreview();
   dirty = false;
   document.body.classList.remove('is-dirty');
   frame.contentWindow?.postMessage({ type: 'mark-config', config: cfg }, location.origin);
@@ -722,13 +760,15 @@ document.querySelector('.titlebar').addEventListener('dblclick', (e) => {
   if (!e.target.closest('button')) window.mark?.toggleMaximize();
 });
 $('#winClose').onclick = async () => {
-  await save();
+  if (dirty && !(await confirmInline('You have unsaved changes. Close without saving?'))) return;
+  if (dirty) await revertPreview();
   if (window.mark?.close) window.mark.close();
   else window.close();
 };
 // Closing from the OS (Alt+F4, taskbar): the main process asks us to save first.
+// Unsaved changes are discarded: only the Save button writes the config.
 window.mark?.onFlush?.(async () => {
-  await save();
+  if (dirty) await revertPreview();
   window.mark.flushed();
 });
 
@@ -762,6 +802,7 @@ addEventListener('keydown', (e) => {
     frame.style.width = `${cfg.overlayWidth}px`;
     if (meta.desktop) {
       voices = await desktop('voices').then((r) => r.voices ?? []).catch(() => []);
+      meta.monitorCount = await desktop('monitors').then((r) => r.monitors?.length || 1).catch(() => 1);
     }
     paintAll();
     status(meta.desktop ? `Mark ${meta.version ?? ''}` : 'Browser mode: desktop-only features are inactive');
@@ -778,3 +819,287 @@ window.mark?.onFocusSection?.((section) => {
   el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el?.querySelector('input, select, button')?.focus({ preventScroll: true });
 });
+
+// ── wallpaper editor (preview column, "Wallpaper" mode) ───────────────────
+let monitors = [];
+let currentMonitor = null;
+const wpFrame = $('#wpFrame');
+
+function screenCfg(id, create = false) {
+  let sc = cfg.wallpaper.screens.find((s) => s.id === id);
+  if (!sc && create) {
+    sc = { id, name: '', symbols: [], cards: {}, theme: null, off: !isMain(id) };
+    cfg.wallpaper.screens.push(sc);
+  }
+  return sc;
+}
+
+// Untouched monitors: only the main one shows the Mark wallpaper.
+function isMain(id) {
+  const m = monitors.find((x) => x.id === id);
+  return !m || (m.x === 0 && m.y === 0);
+}
+const monitorOn = (id) => {
+  const sc = screenCfg(id);
+  return sc ? !sc.off : isMain(id);
+};
+
+function sendWallpaperConfig() {
+  const off = !(cfg.features.wallpaper && cfg.wallpaper.enabled && monitorOn(currentMonitor));
+  wpFrame.contentWindow?.postMessage({ type: 'mark-config', config: cfg, off }, location.origin);
+}
+
+function wpChanged() {
+  changed();
+  sendWallpaperConfig();
+  paintWallpaperControls();
+}
+
+async function loadMonitors() {
+  try {
+    monitors = (await desktop('monitors')).monitors ?? [];
+    $('#monitorNote').textContent = `${monitors.length} monitor${monitors.length === 1 ? '' : 's'} detected. Click one to edit it.`;
+  } catch {
+    // Browser mode: no detection, one virtual screen.
+    monitors = [{ id: 'default', index: 1, x: 0, y: 0, width: 1920, height: 1080, portrait: false }];
+    $('#monitorNote').textContent = 'Monitor detection needs the desktop app; showing one 1920×1080 screen.';
+  }
+  if (!monitors.some((m) => m.id === currentMonitor)) currentMonitor = monitors[0]?.id ?? null;
+  paintMonitorMap();
+  openMonitor(currentMonitor);
+}
+
+function paintMonitorMap() {
+  const map = $('#monitorMap');
+  map.innerHTML = '';
+  if (!monitors.length) return;
+  const minX = Math.min(...monitors.map((m) => m.x));
+  const minY = Math.min(...monitors.map((m) => m.y));
+  const maxX = Math.max(...monitors.map((m) => m.x + m.width));
+  const maxY = Math.max(...monitors.map((m) => m.y + m.height));
+  const W = map.clientWidth || 600;
+  const scale = Math.min(W / (maxX - minX), 130 / (maxY - minY));
+  map.style.height = `${Math.ceil((maxY - minY) * scale) + 4}px`;
+  const offset = (W - (maxX - minX) * scale) / 2;
+  for (const m of monitors) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'monitor' + (m.id === currentMonitor ? ' on' : '');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(m.id === currentMonitor));
+    b.style.left = `${offset + (m.x - minX) * scale}px`;
+    b.style.top = `${(m.y - minY) * scale}px`;
+    b.style.width = `${m.width * scale - 4}px`;
+    b.style.height = `${m.height * scale - 4}px`;
+    const sc = screenCfg(m.id);
+    const count = sc?.symbols?.length || cfg.symbolOrder.length;
+    b.innerHTML = `<b>${m.index}</b><small>${m.width}×${m.height}</small><small>${!(cfg.features.wallpaper && cfg.wallpaper.enabled && monitorOn(m.id)) ? 'Off' : `${count} asset${count === 1 ? '' : 's'}`}</small>`;
+    b.classList.toggle('off', !(cfg.features.wallpaper && cfg.wallpaper.enabled && monitorOn(m.id)));
+    b.title = `Monitor ${m.index} · ${m.width}×${m.height}${m.portrait ? ' (portrait)' : ''}`;
+    b.onclick = () => {
+      currentMonitor = m.id;
+      paintMonitorMap();
+      openMonitor(m.id);
+    };
+    map.appendChild(b);
+  }
+}
+
+function fitStage() {
+  const m = monitors.find((x) => x.id === currentMonitor);
+  if (!m) return;
+  const stage = $('#wpStage');
+  const maxW = stage.parentElement.clientWidth;
+  const maxH = Math.max(240, innerHeight * 0.55);
+  const scale = Math.min(maxW / m.width, maxH / m.height);
+  wpFrame.style.width = `${m.width}px`;
+  wpFrame.style.height = `${m.height}px`;
+  wpFrame.style.transform = `scale(${scale})`;
+  stage.style.width = `${m.width * scale}px`;
+  stage.style.height = `${m.height * scale}px`;
+}
+
+function openMonitor(id) {
+  if (!id) return;
+  const url = `/wallpaper?edit=1&screen=${encodeURIComponent(id)}&main=${isMain(id) ? 1 : 0}`;
+  if (wpFrame.getAttribute('src') !== url) wpFrame.src = url;
+  else sendWallpaperConfig();
+  fitStage();
+  paintWallpaperControls();
+}
+
+function paintWallpaperControls() {
+  if (!currentMonitor) return;
+  const sc = screenCfg(currentMonitor);
+  const own = sc?.symbols?.length ? sc.symbols : null;
+  const list = own ?? cfg.symbolOrder;
+  const chips = $('#wpChips');
+  chips.innerHTML = own ? '' : '<span class="muted-note">Following the watchlist</span>';
+  for (const sym of own ?? []) {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.innerHTML = `<img class="logo" src="${logo(sym)}" alt="" />${sym}<button type="button" class="icon-btn" aria-label="Remove ${sym} from this monitor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>`;
+    chip.querySelector('button').onclick = () => {
+      sc.symbols = sc.symbols.filter((s) => s !== sym);
+      delete sc.cards[sym];
+      wpChanged();
+    };
+    chips.appendChild(chip);
+  }
+  const add = $('#wpAdd');
+  const full = list.length >= meta.maxWatch && own;
+  add.disabled = Boolean(full);
+  add.innerHTML =
+    `<option value="">${full ? `Limit of ${meta.maxWatch} reached` : 'Add asset to this monitor…'}</option>` +
+    meta.groups
+      .map((g) => `<optgroup label="${esc(g)}">${meta.catalog.filter((c) => c.group === g && !(own ?? []).includes(c.symbol)).map((c) => `<option value="${c.symbol}">${c.symbol} · ${esc(c.name)}</option>`).join('')}</optgroup>`)
+      .join('');
+  $('#wpUseWatch').disabled = !own;
+  // While the feature is off nothing is shown anywhere, so no box looks ticked.
+  $('#wpOn').checked = wallpaperActive() && monitorOn(currentMonitor);
+  $('#wpFeatureOff').hidden = cfg.features.wallpaper && cfg.wallpaper.enabled;
+  $('#wpOffRow').hidden = $('#wpOn').checked;
+  const mode = sc?.image ? 'image' : sc?.color ? 'color' : '';
+  $('#wpOffMode').value = mode;
+  $('#wpColor').hidden = mode !== 'color';
+  $('#wpPick').hidden = mode !== 'image';
+  $('#wpImageName').textContent = mode === 'image' ? sc.image.split(/[\\/]/).pop() : '';
+  if (sc?.color) $('#wpColor').value = sc.color;
+  paintPalette(list);
+  for (const b of document.querySelectorAll('#wpTheme button')) {
+    const on = (sc?.theme ?? '') === b.dataset.v;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  paintMonitorMap();
+}
+
+function paintPalette(shown) {
+  const q = $('#wpFind').value.trim().toLowerCase();
+  const box = $('#wpPalette');
+  box.replaceChildren();
+  for (const c of meta.catalog) {
+    if (q && !`${c.symbol} ${c.name}`.toLowerCase().includes(q)) continue;
+    const chip = document.createElement('span');
+    chip.className = 'chip drag' + (shown.includes(c.symbol) ? ' used' : '');
+    chip.draggable = true;
+    chip.title = `Drag ${c.name} onto the monitor`;
+    chip.innerHTML = `<img class="logo" src="${logo(c.symbol)}" alt="" draggable="false" />${c.symbol}`;
+    chip.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/x-mark-symbol', c.symbol);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    box.appendChild(chip);
+  }
+}
+$('#wpFind').oninput = () => {
+  const sc = screenCfg(currentMonitor);
+  paintPalette(sc?.symbols?.length ? sc.symbols : cfg.symbolOrder);
+};
+async function pickMonitorImage() {
+  const r = await desktop('pickImage', {}).catch((err) => (status(err.message, 'err'), {}));
+  if (r.file) {
+    const sc = screenCfg(currentMonitor, true);
+    sc.image = r.file;
+    sc.color = '';
+  }
+  wpChanged();
+}
+$('#wpOffMode').onchange = (e) => {
+  const sc = screenCfg(currentMonitor, true);
+  sc.color = e.target.value === 'color' ? $('#wpColor').value : '';
+  if (e.target.value !== 'image') sc.image = '';
+  if (e.target.value === 'image') return pickMonitorImage();
+  wpChanged();
+};
+$('#wpPick').onclick = pickMonitorImage;
+$('#wpColor').oninput = (e) => {
+  screenCfg(currentMonitor, true).color = e.target.value;
+  wpChanged();
+};
+function enableWallpaper() {
+  cfg.features.wallpaper = true;
+  cfg.wallpaper.enabled = true;
+  refreshState();
+}
+$('#wpTurnOn').onclick = () => {
+  enableWallpaper();
+  wpChanged();
+};
+const wallpaperActive = () => cfg.features.wallpaper && cfg.wallpaper.enabled;
+$('#wpOn').onchange = (e) => {
+  const on = e.target.checked;
+  if (on && !wallpaperActive()) {
+    // First switch-on: exactly the monitor you ticked, nothing else takes over.
+    for (const m of monitors) screenCfg(m.id, true).off = m.id !== currentMonitor;
+    enableWallpaper();
+  }
+  screenCfg(currentMonitor, true).off = !on;
+  wpChanged();
+};
+
+$('#wpAdd').onchange = (e) => {
+  const sym = e.target.value;
+  if (!sym) return;
+  const sc = screenCfg(currentMonitor, true);
+  // First own pick starts from the watchlist, so adding one asset does not drop the rest.
+  if (!sc.symbols.length) sc.symbols = [...cfg.symbolOrder];
+  if (sc.symbols.length < meta.maxWatch && !sc.symbols.includes(sym)) sc.symbols.push(sym);
+  wpChanged();
+};
+$('#wpUseWatch').onclick = () => {
+  const sc = screenCfg(currentMonitor);
+  if (!sc) return;
+  sc.symbols = [];
+  sc.cards = {};
+  wpChanged();
+};
+for (const b of document.querySelectorAll('#wpTheme button')) {
+  b.onclick = () => {
+    screenCfg(currentMonitor, true).theme = b.dataset.v || null;
+    wpChanged();
+  };
+}
+$('#wpAuto').onclick = () => {
+  const sc = screenCfg(currentMonitor);
+  if (sc) sc.cards = {};
+  wpChanged();
+};
+
+// Card dragged inside the editor frame.
+addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.data?.type !== 'mark-wallpaper-cards') return;
+  const sc = screenCfg(e.data.screen, true);
+  if (!sc.symbols.length) sc.symbols = [...cfg.symbolOrder];
+  sc.cards = e.data.cards;
+  if (Array.isArray(e.data.symbols) && e.data.symbols.join() !== sc.symbols.join()) {
+    sc.symbols = e.data.symbols.slice(0, meta.maxWatch);
+    wpChanged(); // a new asset was dropped: redraw with it
+  } else changed();
+});
+
+// Preview mode switch: Overlay ↔ Wallpaper.
+for (const b of document.querySelectorAll('[data-mode]')) {
+  b.onclick = () => {
+    const wall = b.dataset.mode === 'wallpaper';
+    document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    $('#overlayPreview').querySelector('.stage').hidden = wall;
+    $('#overlayPreview').querySelector('.caption').hidden = wall;
+    $('.bg-seg').hidden = wall;
+    $('.bg-lbl').hidden = wall;
+    $('#wpEditor').hidden = !wall;
+    if (wall) loadMonitors();
+  };
+}
+addEventListener('resize', () => {
+  if (!$('#wpEditor').hidden) {
+    paintMonitorMap();
+    fitStage();
+  }
+});
+wpFrame.addEventListener('load', sendWallpaperConfig);
+// /edit#wallpaper opens the wallpaper editor directly.
+if (location.hash === '#wallpaper') {
+  const openWp = () => (meta?.catalog ? document.querySelector('[data-mode="wallpaper"]')?.click() : setTimeout(openWp, 200));
+  openWp();
+}
