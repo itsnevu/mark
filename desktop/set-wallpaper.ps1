@@ -7,7 +7,8 @@ param(
   [ValidateSet('get', 'set', 'map')] [string]$Action = 'set',
   [string]$Path = '',
   [string]$Monitor = '',
-  [string]$Map = ''
+  [string]$Map = '',
+  [switch]$Fill
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
@@ -20,6 +21,10 @@ public interface IMarkDesktopWallpaper {
   [return: MarshalAs(UnmanagedType.LPWStr)] string GetMonitorDevicePathAt(uint monitorIndex);
   uint GetMonitorDevicePathCount();
   void GetMonitorRECT([MarshalAs(UnmanagedType.LPWStr)] string monitorID, out MarkRect rect);
+  void SetBackgroundColor(uint color);
+  uint GetBackgroundColor();
+  void SetPosition(int position);
+  int GetPosition();
 }
 [StructLayout(LayoutKind.Sequential)]
 public struct MarkRect { public int Left, Top, Right, Bottom; }
@@ -38,6 +43,8 @@ public static class MarkWallpaper {
     try { return Dw().GetWallpaper(monitor) ?? ""; } catch { return ""; }
   }
   public static void Set(string monitor, string file) { Dw().SetWallpaper(monitor, file); }
+  // DWPOS_FILL = 4, DWPOS_SPAN = 5. Only changed when it would stretch a piece across monitors.
+  public static void Fill() { var dw = Dw(); if (dw.GetPosition() == 5) dw.SetPosition(4); }
   public static string Rect(string monitor) {
     try { MarkRect r; Dw().GetMonitorRECT(monitor, out r); return r.Left + "," + r.Top + "," + (r.Right - r.Left) + "," + (r.Bottom - r.Top); }
     catch { return ""; }
@@ -54,6 +61,7 @@ if ($Action -eq 'get') {
 }
 
 if ($Action -eq 'map') {
+  if ($Fill) { [MarkWallpaper]::Fill() }
   foreach ($pair in ($Map -split '\*')) {
     if (-not $pair) { continue }
     $id, $file = $pair -split '\|', 2

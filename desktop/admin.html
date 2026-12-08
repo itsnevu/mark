@@ -56,6 +56,7 @@
             <div class="seg mode-seg" role="group" aria-label="Preview mode">
               <button type="button" data-mode="overlay" class="on">Overlay</button>
               <button type="button" data-mode="wallpaper"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14h5M8 11.5V14"/></svg>Monitors</button>
+              <button type="button" data-mode="span"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="4.5" height="7" rx=".6"/><rect x="5.75" y="4" width="4.5" height="7" rx=".6"/><rect x="10.5" y="4" width="4.5" height="7" rx=".6"/></svg>Span</button>
             </div>
             <span class="bg-lbl muted-note" title="Only the background behind this preview, to check readability. It does not change the overlay.">Test background</span>
             <div class="seg bg-seg" role="group" aria-label="Preview backdrop (test only, does not change the overlay)">
@@ -118,6 +119,24 @@
           <p class="caption">Drag cards to move them. This is exactly what this monitor will show.</p>
           <div class="row">
             <button type="button" class="btn" id="wpAuto" title="Forget the dragged positions on this monitor and line the cards up automatically">Reset card positions</button>
+          </div>
+        </div>
+
+        <!-- Span: one picture across every monitor, following their layout -->
+        <div id="spanEditor" class="wp-editor" hidden>
+          <p class="wp-step"><b>1</b> Choose one picture</p>
+          <div class="row">
+            <button type="button" class="btn primary" id="spanPick">Choose picture…</button>
+            <span id="spanName" class="muted-note"></span>
+          </div>
+          <p class="wp-step"><b>2</b> Drag the picture to position it, zoom if needed</p>
+          <div id="spanStage" class="span-stage"><p class="muted-note">Pick a picture to see it across your monitors.</p></div>
+          <label class="wp-onoff">Zoom <input type="range" id="spanZoom" min="1" max="3" step="0.01" value="1" /></label>
+          <p id="spanNote" class="muted-note"></p>
+          <p class="wp-step"><b>3</b> Apply</p>
+          <div class="row">
+            <button type="button" class="btn primary" id="spanApply" disabled>Set on all monitors</button>
+            <button type="button" class="btn" id="spanCenter">Center</button>
           </div>
         </div>
 

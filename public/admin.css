@@ -213,7 +213,14 @@ input[type="range"]:disabled { cursor: not-allowed; }
 
 /* ── wallpaper editor ── */
 .preview-bar { justify-content: space-between; gap: 8px; }
-.preview-bar .mode-seg { width: 200px; }
+.preview-bar .mode-seg { width: 280px; }
+.span-stage { position: relative; width: 100%; min-height: 120px; overflow: hidden; border-radius: 8px; background: #000; cursor: grab; touch-action: none; user-select: none; }
+.span-stage.drag { cursor: grabbing; }
+.span-stage > p { padding: 40px 12px; text-align: center; }
+.span-img { position: absolute; max-width: none; pointer-events: none; opacity: .35; }
+.span-mon { position: absolute; overflow: hidden; outline: 2px solid #fff; border-radius: 3px; pointer-events: none; }
+.span-mon img { position: absolute; max-width: none; }
+.span-mon b { position: absolute; left: 6px; top: 4px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; }
 .wp-editor { display: grid; gap: 10px; }
 .monitor-map { position: relative; width: 100%; min-height: 60px; }
 .monitor {

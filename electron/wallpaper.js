@@ -10,6 +10,10 @@ const path = require('node:path');
 
 const KEEP = 30; // newest renders kept (a few sizes per run)
 
+// Short, unique file tag per monitor. Device paths all end in the same interface GUID
+// ({e6f07b5f-…}), and two identical monitors share the model part, so hash the whole id.
+const monitorTag = (id) => require('node:crypto').createHash('sha1').update(String(id)).digest("hex").slice(0, 10);
+
 function ps(scriptsDir, args) {
   return new Promise((resolve, reject) => {
     execFile(
@@ -52,9 +56,43 @@ function windowsColor() {
   });
 }
 
+/**
+ * Crop rectangles (picture pixels) for spanning one iw × ih picture across monitors laid
+ * out at their desktop positions. The picture covers the monitors' bounding box (zoom ≥ 1
+ * enlarges it); cx, cy (0–1) is the picture point at the centre of that box. Every crop has
+ * the monitor's aspect ratio and sits where the monitor sits, so the pieces line up.
+ */
+function spanCrops(monitors, iw, ih, { zoom = 1, cx = 0.5, cy = 0.5 } = {}) {
+  const minX = Math.min(...monitors.map((m) => m.x));
+  const minY = Math.min(...monitors.map((m) => m.y));
+  const BW = Math.max(...monitors.map((m) => m.x + m.width)) - minX;
+  const BH = Math.max(...monitors.map((m) => m.y + m.height)) - minY;
+  const s = Math.max(BW / iw, BH / ih) * Math.min(4, Math.max(1, Number(zoom) || 1)); // desktop px per picture px
+  const clamp = (v, half) => Math.min(1 - half, Math.max(half, Number.isFinite(Number(v)) ? Number(v) : 0.5));
+  const left = BW / 2 - clamp(cx, BW / (2 * iw * s)) * iw * s;
+  const top = BH / 2 - clamp(cy, BH / (2 * ih * s)) * ih * s;
+  return monitors.map((m) => {
+    // Round the edges, not the sizes, so neighbouring crops share their border exactly.
+    const x0 = Math.max(0, Math.round((m.x - minX - left) / s));
+    const y0 = Math.max(0, Math.round((m.y - minY - top) / s));
+    const x1 = Math.min(iw, Math.round((m.x + m.width - minX - left) / s));
+    const y1 = Math.min(ih, Math.round((m.y + m.height - minY - top) / s));
+    return { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+  });
+}
+
 function createWallpaper({ userData, scriptsDir, getBaseUrl }) {
   const dir = path.join(userData, 'wallpapers');
   const originalFile = path.join(userData, 'wallpaper-original.json');
+  // Span pieces per monitor { id: file }: the refresh keeps them instead of painting over.
+  const spanFile = path.join(userData, 'wallpaper-span.json');
+  const readSpan = () => {
+    try {
+      return JSON.parse(fs.readFileSync(spanFile, 'utf8'));
+    } catch {
+      return {};
+    }
+  };
   let timer = null;
   let busy = null;
 
@@ -79,7 +117,8 @@ function createWallpaper({ userData, scriptsDir, getBaseUrl }) {
   }
 
   function prune() {
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.png') && !f.startsWith('solid-')).sort();
+    const keep = new Set(Object.values(readSpan()).map((f) => path.basename(f)));
+    const files = fs.readdirSync(dir).filter((f) => /\.(png|jpg)$/.test(f) && !f.startsWith('solid-') && !keep.has(f)).sort();
     for (const f of files.slice(0, Math.max(0, files.length - KEEP))) fs.rmSync(path.join(dir, f), { force: true });
   }
 
@@ -110,7 +149,7 @@ function createWallpaper({ userData, scriptsDir, getBaseUrl }) {
       const got = image.getSize();
       const png = (got.width === width && got.height === height ? image : image.resize({ width, height, quality: 'best' })).toPNG();
       fs.mkdirSync(dir, { recursive: true });
-      const tag = screenId.replace(/[^A-Za-z0-9]/g, '').slice(-12);
+      const tag = monitorTag(screenId);
       const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${tag}-${width}x${height}.png`);
       fs.writeFileSync(file, png);
       return file;
@@ -149,11 +188,15 @@ function createWallpaper({ userData, scriptsDir, getBaseUrl }) {
           return {};
         }
       })();
+      const spans = readSpan();
       const plan = await Promise.all(monitors.map(async (m) => {
         // Monitor switched off in the editor: give it back its own wallpaper.
         // A monitor shows Mark only when switched on in the editor; untouched monitors:
         // only the main one (at 0,0), so turning Wallpaper on never takes over every screen.
         const sc = cfg.wallpaper.screens.find((s) => s.id === m.id);
+        const piece = spans[m.id];
+        // A spanned picture stays on monitors where Mark is off.
+        if (sc?.off && piece && fs.existsSync(piece)) return piece === m.current ? null : { id: m.id, file: piece, mark: false };
         const on = sc ? !sc.off : m.x === 0 && m.y === 0;
         if (!on) {
           // Windows has one background mode for all monitors: once one monitor shows a
@@ -185,6 +228,7 @@ function createWallpaper({ userData, scriptsDir, getBaseUrl }) {
     } catch {
       throw new Error('no original wallpaper saved yet');
     }
+    fs.rmSync(spanFile, { force: true });
     let restored = 0;
     for (const [monitor, file] of Object.entries(saved.monitors ?? {})) {
       let target = file || saved.fallback;
@@ -233,7 +277,63 @@ function createWallpaper({ userData, scriptsDir, getBaseUrl }) {
     return list.map((m, i) => ({ id: m.id, index: i + 1, x: m.x, y: m.y, width: m.width, height: m.height, portrait: m.height > m.width }));
   }
 
-  return { generate, restore, apply, stop, monitors: monitorsForEditor };
+  /**
+   * One picture across every monitor, following their physical layout. The picture covers
+   * the bounding box of all monitors (zoom ≥ 1 enlarges it); cx, cy (0–1) is the point of
+   * the picture at the centre of that box. Every monitor gets its own crop at its own size.
+   */
+  /** Queued behind any running refresh, so the two never paint over each other. */
+  function span(opts) {
+    const job = (busy ?? Promise.resolve()).then(() => doSpan(opts));
+    busy = job.catch(() => {});
+    return job;
+  }
+
+  async function doSpan({ file, zoom = 1, cx = 0.5, cy = 0.5 }) {
+    if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('picture not found');
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) throw new Error('this picture format cannot be read (use PNG or JPG)');
+    const { width: iw, height: ih } = img.getSize();
+    const monitors = (await listMonitors(scriptsDir)).filter((m) => m.width > 0 && m.height > 0);
+    if (!monitors.length) throw new Error('no monitors found');
+    await rememberOriginal(monitors);
+    const crops = spanCrops(monitors, iw, ih, { zoom, cx, cy });
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const todo = monitors.map((m, i) => {
+      // JPEG at full quality: several times faster to write than PNG, so the desktop changes sooner.
+      const part = img.crop(crops[i]).resize({ width: m.width, height: m.height, quality: 'best' });
+      const tag = monitorTag(m.id);
+      const out = path.join(dir, `${stamp}-span-${tag}-${m.width}x${m.height}.jpg`);
+      fs.writeFileSync(out, part.toJPEG(95));
+      return { id: m.id, file: out };
+    });
+    // Recorded first: a refresh that starts now already keeps these pieces.
+    fs.writeFileSync(spanFile, JSON.stringify(Object.fromEntries(todo.map((t) => [t.id, t.file])), null, 2));
+    // -Fill: every piece is exactly its monitor's size; Windows' own "Span" mode would stretch it again.
+    await ps(scriptsDir, ['-Action', 'map', '-Fill', '-Map', todo.map((t) => `${t.id}|${t.file}`).join('*')]);
+    return { files: todo };
+  }
+
+  /** A small preview of a picture for the Settings page (data URL + real size). */
+  function thumb(file) {
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) throw new Error('this picture format cannot be read (use PNG or JPG)');
+    const size = img.getSize();
+    return { ...size, thumb: img.resize({ width: Math.min(1200, size.width), quality: 'good' }).toDataURL() };
+  }
+
+  /** Stop spanning on one monitor (or all): its own settings apply again. */
+  function spanClear(id) {
+    const map = readSpan();
+    if (id) delete map[id];
+    if (!id || !Object.keys(map).length) fs.rmSync(spanFile, { force: true });
+    else fs.writeFileSync(spanFile, JSON.stringify(map, null, 2));
+  }
+
+  const hasSpan = () => Object.values(readSpan()).some((f) => fs.existsSync(f));
+
+  return { generate, restore, apply, stop, span, spanClear, hasSpan, thumb, monitors: monitorsForEditor };
 }
 
-module.exports = { createWallpaper };
+module.exports = { createWallpaper, spanCrops };

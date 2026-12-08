@@ -850,6 +850,7 @@ function sendWallpaperConfig() {
 }
 
 function wpChanged() {
+  if (currentMonitor) desktop('spanClear', { id: currentMonitor }).catch(() => {});
   changed();
   sendWallpaperConfig();
   paintWallpaperControls();
@@ -1082,16 +1083,21 @@ addEventListener('message', (e) => {
 for (const b of document.querySelectorAll('[data-mode]')) {
   b.onclick = () => {
     const wall = b.dataset.mode === 'wallpaper';
+    const spanMode = b.dataset.mode === 'span';
+    const other = wall || spanMode;
     document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
-    $('#overlayPreview').querySelector('.stage').hidden = wall;
-    $('#overlayPreview').querySelector('.caption').hidden = wall;
-    $('.bg-seg').hidden = wall;
-    $('.bg-lbl').hidden = wall;
+    $('#overlayPreview').querySelector('.stage').hidden = other;
+    $('#overlayPreview').querySelector('.caption').hidden = other;
+    $('.bg-seg').hidden = other;
+    $('.bg-lbl').hidden = other;
     $('#wpEditor').hidden = !wall;
+    $('#spanEditor').hidden = !spanMode;
     if (wall) loadMonitors();
+    if (spanMode) loadMonitors().then(paintSpan);
   };
 }
 addEventListener('resize', () => {
+  if (!$('#spanEditor').hidden) paintSpan();
   if (!$('#wpEditor').hidden) {
     paintMonitorMap();
     fitStage();
@@ -1103,3 +1109,98 @@ if (location.hash === '#wallpaper') {
   const openWp = () => (meta?.catalog ? document.querySelector('[data-mode="wallpaper"]')?.click() : setTimeout(openWp, 200));
   openWp();
 }
+
+// ── span: one picture across every monitor ────────────────────────────────
+// The picture covers the bounding box of all monitors; cx, cy = picture point at its centre.
+const span = { file: null, width: 0, height: 0, thumb: '', zoom: 1, cx: 0.5, cy: 0.5 };
+
+function spanGeometry(W) {
+  const minX = Math.min(...monitors.map((m) => m.x));
+  const minY = Math.min(...monitors.map((m) => m.y));
+  const BW = Math.max(...monitors.map((m) => m.x + m.width)) - minX;
+  const BH = Math.max(...monitors.map((m) => m.y + m.height)) - minY;
+  const view = Math.min(W / BW, Math.max(160, innerHeight * 0.45) / BH); // screen px per monitor px
+  const s = Math.max(BW / span.width, BH / span.height) * span.zoom; // monitor px per picture px
+  const hx = BW / (2 * span.width * s), hy = BH / (2 * span.height * s);
+  span.cx = Math.min(1 - hx, Math.max(hx, span.cx));
+  span.cy = Math.min(1 - hy, Math.max(hy, span.cy));
+  return { minX, minY, BW, BH, view, s, left: BW / 2 - span.cx * span.width * s, top: BH / 2 - span.cy * span.height * s };
+}
+
+function paintSpan() {
+  const stage = $('#spanStage');
+  $('#spanApply').disabled = !span.file || !monitors.length;
+  if (!span.file || !monitors.length) return;
+  const g = spanGeometry(stage.clientWidth || 600);
+  stage.style.height = `${Math.ceil(g.BH * g.view)}px`;
+  const imgW = span.width * g.s * g.view, imgH = span.height * g.s * g.view;
+  const ox = (stage.clientWidth - g.BW * g.view) / 2;
+  let html = `<img class="span-img" src="${span.thumb}" style="left:${ox + g.left * g.view}px;top:${g.top * g.view}px;width:${imgW}px;height:${imgH}px" alt="">`;
+  for (const m of monitors) {
+    const x = (m.x - g.minX) * g.view, y = (m.y - g.minY) * g.view;
+    html += `<div class="span-mon" style="left:${ox + x}px;top:${y}px;width:${m.width * g.view - 2}px;height:${m.height * g.view - 2}px">`
+      + `<img src="${span.thumb}" style="left:${g.left * g.view - x}px;top:${g.top * g.view - y}px;width:${imgW}px;height:${imgH}px" alt=""><b>${m.index}</b></div>`;
+  }
+  stage.innerHTML = html;
+  $('#spanNote').textContent = `${span.width}×${span.height} picture across ${monitors.length} monitor${monitors.length === 1 ? '' : 's'}. Dimmed parts fall outside your screens.`;
+}
+
+$('#spanPick').onclick = async () => {
+  const r = await desktop('pickSpanImage', {}).catch((err) => (status(err.message, 'err'), {}));
+  if (!r.file) return;
+  Object.assign(span, { file: r.file, width: r.width, height: r.height, thumb: r.thumb, zoom: 1, cx: 0.5, cy: 0.5 });
+  $('#spanZoom').value = 1;
+  $('#spanName').textContent = r.file.split(/[\\/]/).pop();
+  paintSpan();
+};
+$('#spanZoom').oninput = (e) => {
+  span.zoom = Number(e.target.value);
+  paintSpan();
+};
+$('#spanCenter').onclick = () => {
+  Object.assign(span, { zoom: 1, cx: 0.5, cy: 0.5 });
+  $('#spanZoom').value = 1;
+  paintSpan();
+};
+{
+  const stage = $('#spanStage');
+  let last = null;
+  stage.onpointerdown = (e) => {
+    if (!span.file) return;
+    last = { x: e.clientX, y: e.clientY };
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.add('drag');
+  };
+  stage.onpointermove = (e) => {
+    if (!last) return;
+    const g = spanGeometry(stage.clientWidth || 600);
+    const k = g.s * g.view; // screen px per picture px
+    span.cx -= (e.clientX - last.x) / k / span.width;
+    span.cy -= (e.clientY - last.y) / k / span.height;
+    last = { x: e.clientX, y: e.clientY };
+    paintSpan();
+  };
+  stage.onpointerup = stage.onpointercancel = () => {
+    last = null;
+    stage.classList.remove('drag');
+  };
+}
+$('#spanApply').onclick = async () => {
+  $('#spanApply').disabled = true;
+  status('Setting the picture on every monitor…');
+  try {
+    const r = await desktop('spanImage', { file: span.file, zoom: span.zoom, cx: span.cx, cy: span.cy });
+    // Mark's own wallpaper would paint over it on its next refresh: switch Mark off on
+    // these monitors and keep the cut pieces as their picture.
+    if (cfg.features.wallpaper && cfg.wallpaper.enabled) {
+      for (const t of r.files) screenCfg(t.id, true).off = true;
+      changed();
+      await save();
+    }
+    status('Picture set across all monitors', 'ok');
+  } catch (err) {
+    status(err.message, 'err');
+  } finally {
+    $('#spanApply').disabled = false;
+  }
+};

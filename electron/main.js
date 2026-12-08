@@ -665,7 +665,8 @@ function main() {
     if (changed('wallpaper')) {
       wallpaper.apply(next, Boolean(s.wallpaper));
       // Switched off: put the user's own wallpaper back instead of leaving the last price board.
-      if (!s.wallpaper) wallpaper.restore().catch(() => {}); // nothing saved = nothing to undo
+      // A picture spanned across the monitors is the user's own choice: keep it.
+      if (!s.wallpaper && !wallpaper.hasSpan()) wallpaper.restore().catch(() => {}); // nothing saved = nothing to undo
     }
     if (changed('updates')) (s.updates ? updater.start() : updater.stop());
     if (changed('voice') && !s.voice) speech.stop();
@@ -749,6 +750,17 @@ function main() {
       return { file: file ? path.basename(file) : null };
     },
     wallpaperRestore: async () => wallpaper.restore(),
+    pickSpanImage: async () => {
+      const result = await dialog.showOpenDialog(settingsWin ?? undefined, {
+        title: 'Choose one picture for all monitors',
+        properties: ['openFile'],
+        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg'] }],
+      });
+      const file = result.canceled ? null : (result.filePaths[0] ?? null);
+      return file ? { file, ...wallpaper.thumb(file) } : { file: null };
+    },
+    spanImage: async ({ file, zoom, cx, cy }) => wallpaper.span({ file, zoom, cx, cy }),
+    spanClear: async ({ id }) => (wallpaper.spanClear(typeof id === 'string' ? id : ''), { ok: true }),
     monitors: async () => ({ monitors: await wallpaper.monitors() }),
     checkUpdates: async () => {
       if (!cfg.features.updates) return { message: 'Updates are turned off' };
