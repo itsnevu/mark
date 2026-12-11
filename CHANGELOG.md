@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - The alert rules list was empty when Settings first opened, until a rule was added.
+- Auto-hide no longer treats a maximized window on a monitor without a taskbar, or an invisible system window, as a fullscreen app. This hid the overlay after sign-in and while a maximized app was focused. The log now records when and why auto-hide hides the overlay.
 
 ## [1.0.0] - 2026-12-04
 

@@ -11,9 +11,11 @@ function createFullscreenWatcher({ scriptsDir, onChange }) {
   let current = false;
   let hideTimer = null;
 
-  function emit(on) {
+  function emit(on, why = '') {
     if (on === current) return;
     current = on;
+    // In the log on purpose: "the overlay vanished" is otherwise impossible to trace.
+    console.log(on ? `auto-hide: overlay hidden for ${why || 'a fullscreen app'}` : 'auto-hide: overlay shown again');
     onChange(on);
   }
 
@@ -27,7 +29,7 @@ function createFullscreenWatcher({ scriptsDir, onChange }) {
     const allowed = exe && settings.allowList.includes(exe);
     const fullscreen = hit && !own && !allowed;
     clearTimeout(hideTimer);
-    if (fullscreen) hideTimer = setTimeout(() => emit(true), settings.delayMs);
+    if (fullscreen) hideTimer = setTimeout(() => emit(true, exe), settings.delayMs);
     else emit(false); // show again right away
   }
 
