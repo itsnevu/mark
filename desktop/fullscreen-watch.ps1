@@ -66,7 +66,9 @@ while ($true) {
             [void][MarkFsWatch]::GetWindowThreadProcessId($hwnd, [ref]$procId)
             $exe = ''
             try { $exe = (Get-Process -Id $procId -ErrorAction Stop).ProcessName + '.exe' } catch {}
-            $state = "1 $procId $exe"
+            # Explorer's own full-screen surfaces (Task View, Alt+Tab, Start) are the shell,
+            # not an app. Only a File Explorer window in F11 fullscreen counts.
+            if ($exe -ne 'explorer.exe' -or $cls.ToString() -eq 'CabinetWClass') { $state = "1 $procId $exe" }
           }
         }
       }
