@@ -16,6 +16,8 @@ export const LAYOUTS = ['inline', 'grid', 'list', 'ticker'];
 export const SOUNDS = ['siren', 'beep', 'horn', 'custom'];
 export const FEATURE_KEYS = ['overlay', 'alerts', 'voice', 'wallpaper', 'ambilight', 'autoHide', 'updates', 'clickThrough', 'trayIcon', 'hotkeys'];
 export const MAX_RULES = 20;
+export const MAX_HOLDINGS = 40;
+export const CHANGE_WINDOWS = ['1h', '24h', '7d'];
 
 export const DEFAULTS = Object.freeze({
   fontSize: 12,
@@ -42,8 +44,13 @@ export const DEFAULTS = Object.freeze({
   tickerSpeed: 40,
   overlayWidth: 520,
   overlayMonitor: 'auto', // 'auto' = where you drag it; '1'..'8' = monitor n, left to right
+  changeWindow: '24h', // the percentage next to each price: change over 1h, 24h or 7d
+  flash: false, // tint a price for a moment when it ticks up or down
   symbolOrder: [...DEFAULT_WATCH],
   logos: { on: true, size: 14, source: 'cdn' },
+  // holdings: [{ symbol, amount, cost }]; cost = average buy price in USD (0 = not tracked).
+  // show = a "total" item after the prices; hideValue = percentages only, no amounts.
+  portfolio: { show: false, pnl: false, hideValue: false, holdings: [] },
   alerts: {
     enabled: true,
     volume: 0.8,
@@ -152,7 +159,8 @@ export function validate(input) {
   out.currency = oneOf('currency', src.currency, CURRENCIES);
   out.align = oneOf('align', src.align, ALIGNS);
   out.layout = oneOf('layout', src.layout, LAYOUTS);
-  for (const key of ['showSymbol', 'showPercent', 'showUsd', 'showIdr', 'shadow']) out[key] = bool(key, src[key]);
+  out.changeWindow = oneOf('changeWindow', src.changeWindow, CHANGE_WINDOWS);
+  for (const key of ['showSymbol', 'showPercent', 'showUsd', 'showIdr', 'shadow', 'flash']) out[key] = bool(key, src[key]);
 
   for (const key of ['upColor', 'downColor', 'staleColor', 'textColor']) {
     if (typeof src[key] === 'string' && HEX.test(src[key])) out[key] = src[key].toLowerCase();
@@ -175,6 +183,32 @@ export function validate(input) {
     size: range('logos.size', src.logos.size, LIMITS['logos.size']),
     source: oneOf('logos.source', src.logos.source, ['cdn', 'local']),
   };
+
+  // ── portfolio ──
+  const pf = src.portfolio;
+  out.portfolio = {
+    show: bool('portfolio.show', pf.show),
+    pnl: bool('portfolio.pnl', pf.pnl),
+    hideValue: bool('portfolio.hideValue', pf.hideValue),
+    holdings: [],
+  };
+  if (!Array.isArray(pf.holdings)) errors.push('portfolio.holdings must be an array');
+  else if (pf.holdings.length > MAX_HOLDINGS) errors.push('portfolio.holdings can hold at most ' + MAX_HOLDINGS + ' assets');
+  else {
+    const held = new Set();
+    pf.holdings.forEach((h, i) => {
+      const p = 'portfolio.holdings[' + i + '].';
+      if (!isObj(h)) return errors.push(p.slice(0, -1) + ' must be an object');
+      const symbol = typeof h.symbol === 'string' ? h.symbol.toUpperCase() : '';
+      if (!bySymbol.has(symbol)) return errors.push(p + 'symbol must be in the catalog');
+      if (held.has(symbol)) return errors.push(p + 'symbol ' + symbol + ' is listed twice');
+      const cost = h.cost ?? 0;
+      if (typeof h.amount !== 'number' || !Number.isFinite(h.amount) || h.amount <= 0 || h.amount > 1e15) return errors.push(p + 'amount must be a number above 0');
+      if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0 || cost > 1e12) return errors.push(p + 'cost must be a USD price (0 = not tracked)');
+      held.add(symbol);
+      out.portfolio.holdings.push({ symbol, amount: h.amount, cost });
+    });
+  }
 
   // ── alerts ──
   const a = src.alerts;

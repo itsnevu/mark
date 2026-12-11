@@ -80,7 +80,7 @@ h1 span { color: var(--dim); }
 .card:hover .drop, .card:focus-within .drop { opacity: 1; }
 .card .drop:disabled { opacity: 0.25; cursor: default; }
 
-.masked .usd, .masked .idr, .masked .chg { filter: blur(7px); }
+.masked .usd, .masked .idr, .masked .chg, .masked .pnl { filter: blur(7px); }
 
 .foot { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 14px; }
 kbd { border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font: inherit; font-family: var(--font-mono); font-size: 11px; color: var(--ink); }
@@ -129,3 +129,20 @@ kbd { border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font:
 .alarm button { font: inherit; font-size: 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
 .alarm button:hover { background: rgba(255, 255, 255, .08); }
 @keyframes alarm-blink { from { opacity: 1; } to { opacity: .55; } }
+
+/* portfolio total: the last card, no chart under it */
+.card.total { padding-bottom: 16px; }
+.card.total .logo { color: var(--dim); border-radius: 0; }
+.card .pnl { font-size: 12px; margin-top: 4px; color: var(--dim); }
+.card .pnl.up { color: var(--up); }
+.card .pnl.down { color: var(--down); }
+.card .pnl:empty { display: none; }
+
+/* config.flash: a price takes the up / down colour for a moment when it ticks */
+.card .usd.tick-up { animation: mark-tick-up .9s ease-out; }
+.card .usd.tick-down { animation: mark-tick-down .9s ease-out; }
+@keyframes mark-tick-up { 0%, 30% { color: var(--up); } }
+@keyframes mark-tick-down { 0%, 30% { color: var(--down); } }
+@media (prefers-reduced-motion: reduce) {
+  .card .usd.tick-up, .card .usd.tick-down { animation: none; }
+}

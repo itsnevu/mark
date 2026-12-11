@@ -1,4 +1,5 @@
 import './candle-spark.js';
+import { portfolioTotals } from './portfolio.js';
 
 // card.js: dashboard (/) and overlay (/?embed=1). The watchlist is config.symbolOrder,
 // so every window (overlay, dashboard, Settings preview) shows the same assets.
@@ -29,6 +30,11 @@ let retry = null;
 let saving = Promise.resolve();
 
 const watch = () => cfg?.symbolOrder ?? [];
+/** Which change the percentage shows: '1h', '24h' or '7d'. */
+const win = () => cfg?.changeWindow ?? '24h';
+const QUOTE_PCT = { '1h': 1, '24h': 2, '7d': 3 }; // index into data.quotes[symbol]
+const TOTAL = 'Σ'; // key of the portfolio item in lastUsd (never a real symbol)
+const lastUsd = new Map(); // symbol → USD price last shown, to tell an up tick from a down tick
 const logoSrc = (symbol) => `/logo/${symbol}.png?s=${cfg?.logos.source ?? 'cdn'}`;
 
 // ── config ────────────────────────────────────────────────────────────────
@@ -55,6 +61,8 @@ function applyConfig(next) {
     css.setProperty('--shadow', cfg.shadow ? '0 1px 2px #000' : 'none');
     css.setProperty('--justify', { left: 'flex-start', center: 'center', right: 'flex-end' }[cfg.align]);
     css.setProperty('--cols', String(cfg.columns));
+    // "+12.34% 7d" is wider than "+12.34%": keep grid and list columns aligned.
+    css.setProperty('--chg-w', win() === '24h' ? '7ch' : '10ch');
     css.setProperty('--ticker-duration', `${cfg.tickerSpeed}s`);
     root.dataset.layout = cfg.layout;
     // In the overlay the window does the opacity (real see-through); CSS opacity
@@ -71,7 +79,7 @@ function applyConfig(next) {
     root.classList.toggle('cfg-idr', cfg.showIdr);
   }
 
-  for (const el of grid.querySelectorAll('.card')) {
+  for (const el of grid.querySelectorAll('.card[data-sym]')) {
     const img = el.querySelector('.logo');
     if (img.getAttribute('src') !== logoSrc(el.dataset.sym)) img.src = logoSrc(el.dataset.sym);
   }
@@ -145,7 +153,8 @@ function makeCard(symbol) {
     spark.setAttribute('auto', '');
     spark.addEventListener('candles', (e) => {
       el.dataset.candles = '1';
-      setChange(el, e.detail.changePct);
+      el.candlePct = e.detail.changePct;
+      if (win() === '24h') setChange(el, e.detail.changePct);
     });
     spark.addEventListener('candles-error', () => {
       delete el.dataset.candles;
@@ -179,11 +188,14 @@ function makeCard(symbol) {
 function syncGrid() {
   grid.querySelector('.empty')?.remove();
   const list = watch();
-  for (const el of [...grid.querySelectorAll('.card')]) {
-    if (!list.includes(el.dataset.sym)) el.remove();
+  for (const el of [...grid.querySelectorAll('.card[data-sym]')]) {
+    if (!list.includes(el.dataset.sym)) {
+      lastUsd.delete(el.dataset.sym);
+      el.remove();
+    }
   }
   list.forEach((symbol, i) => {
-    let el = grid.querySelector(`[data-sym="${symbol}"]`);
+    let el = grid.querySelector(`.card[data-sym="${symbol}"]`);
     if (!el) el = makeCard(symbol);
     const nameEl = el.querySelector('.name');
     if (!EMBED && !nameEl.textContent) {
@@ -196,27 +208,98 @@ function syncGrid() {
     drop.title = list.length <= 1 ? 'Keep at least one asset' : 'Remove';
   });
   if (cfg && !list.length) grid.insertAdjacentHTML('beforeend', '<p class="empty">no assets watched yet</p>');
+  syncTotal();
 }
+
+const signed = (pct, digits = 2) => (pct >= 0 ? '+' : '') + pct.toFixed(digits) + '%';
 
 function setChange(el, pct) {
   const chg = el.querySelector('.chg');
+  const w = win();
   chg.className = 'chg ' + (pct == null ? '' : pct >= 0 ? 'up' : 'down');
-  chg.textContent = pct == null ? '—' : (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+  // 24 h is the usual meaning of a bare percentage; any other window says so.
+  chg.textContent = pct == null ? '—' : signed(pct) + (w === '24h' ? '' : ` ${w}`);
+}
+
+/** Write a price. With config.flash, tint it for a moment when the shown number moved. */
+function setPrice(el, key, usd, text) {
+  const node = el.querySelector('.usd');
+  const prev = lastUsd.get(key);
+  lastUsd.set(key, usd);
+  if (node.textContent === text) return;
+  node.textContent = text;
+  // Same USD price but new text = the currency or the decimals changed: not a tick.
+  if (!cfg?.flash || prev == null || usd == null || usd === prev) return;
+  node.classList.remove('tick-up', 'tick-down');
+  void node.offsetWidth; // restart the animation when two ticks come close together
+  node.classList.add(usd > prev ? 'tick-up' : 'tick-down');
+}
+
+// ── portfolio total ───────────────────────────────────────────────────────
+/** The "total" item after the assets; present only while config.portfolio.show is on. */
+function syncTotal() {
+  let el = grid.querySelector('.card.total');
+  if (!cfg?.portfolio?.show || !cfg.portfolio.holdings.length) {
+    el?.remove();
+    lastUsd.delete(TOTAL);
+    return null;
+  }
+  if (!el) {
+    el = document.createElement('article');
+    el.className = 'card total';
+    el.innerHTML = `
+      <div class="sym"><svg class="logo" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 8V2a6 6 0 0 1 6 6z" fill="currentColor"/></svg><span class="name">${EMBED ? 'TOTAL' : 'Portfolio'}</span></div>
+      <div class="usd">—</div>
+      <div class="idr"></div>
+      <div class="chg">—</div>
+      <div class="pnl"></div>
+    `;
+  }
+  if (grid.lastElementChild !== el) grid.appendChild(el);
+  return el;
+}
+
+function renderTotal(data) {
+  const el = syncTotal();
+  if (!el) return;
+  const { holdings, hideValue, pnl: showPnl } = cfg.portfolio;
+  const at = QUOTE_PCT[win()];
+  const t = portfolioTotals(holdings, (symbol) => {
+    const q = data.quotes?.[symbol];
+    return q ? { usd: q[0], pct: q[at] } : null;
+  });
+  setPrice(el, TOTAL, t?.value ?? null, t && hideValue ? '•••' : money(t?.value, data));
+  el.querySelector('.idr').textContent = t && !hideValue ? secondary(t.value, data) : '';
+  setChange(el, t?.changePct ?? null);
+
+  const pnl = el.querySelector('.pnl');
+  const has = showPnl && t?.pnl != null;
+  pnl.className = 'pnl' + (has ? (t.pnl >= 0 ? ' up' : ' down') : '');
+  pnl.textContent = !has
+    ? ''
+    : hideValue
+      ? `P/L ${signed(t.pnlPct, 1)}`
+      : `P/L ${t.pnl >= 0 ? '+' : '−'}${money(Math.abs(t.pnl), data)} (${signed(t.pnlPct, 1)})`;
+  // Some holdings may not have a price yet (provider down, delisted): say so on hover.
+  el.title = t && t.priced < t.total ? `${t.priced} of ${t.total} holdings have a price` : '';
 }
 
 
 function render(data) {
   lastData = data;
+  const w = win();
   for (const asset of data.assets) {
-    const el = grid.querySelector(`[data-sym="${asset.symbol}"]`);
+    const el = grid.querySelector(`.card[data-sym="${asset.symbol}"]`);
     if (!el) continue;
-    el.querySelector('.usd').textContent = money(asset.usd, data);
+    setPrice(el, asset.symbol, asset.usd, money(asset.usd, data));
     el.querySelector('.idr').textContent = secondary(asset.usd, data);
-    // Cards with candles keep the candle-based change; others use the market's 24 h change.
-    if (!el.dataset.candles) setChange(el, asset.change24h);
+    // 24 h: cards with candles show the candle-based change so chart and number agree.
+    // Any other window, or no candles: the market's own figure.
+    setChange(el, w === '24h' && el.dataset.candles ? el.candlePct : asset[`change${w}`] ?? null);
     const spark = el.querySelector('candle-spark');
     if (!EMBED && spark && spark.mode === 'line') spark.setLine(data.history?.[asset.symbol] ?? []);
   }
+  renderTotal(data);
 
   const age = data.ageMs ?? Infinity;
   const estimated = data.fx?.estimated && cfg?.currency !== 'USD';

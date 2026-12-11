@@ -47,9 +47,18 @@ for always-on-top, click-through, opacity, and reset position. Hover the overlay
 layout, and every feature switch. The overlay updates instantly and changes save on their own
 after a short pause (`Ctrl+S` saves right away).
 
+**Portfolio:** in Settings → Portfolio, enter how much of each asset you hold and, if you like,
+your average buy price in USD. Switch on **Show total on the overlay** for one extra item with the
+total value, its change, and profit / loss. **Hide amounts** leaves only the percentages, which is
+handy while sharing your screen. Holdings are stored in your settings file and never leave this PC.
+
+**Percent change:** choose whether the percentage covers the last hour, 24 hours, or 7 days
+(Settings → Display). **Flash when a price moves** tints a price for a moment on every tick.
+
 **Alerts:** add rules such as "BTC down 5% in 5 minutes" or "ETH below $1,600". An alarm rings
 until you press **Stop** (or for 5 minutes at most), shows a notification, and keeps working
 while the overlay is hidden. Thresholds are always in USD, whatever display currency you pick.
+Settings → Alerts lists the alerts that fired recently, including silent ones.
 
 **Other features** (each can be switched off, which also stops its background work): auto-hide
 during fullscreen apps, spoken alerts, a generated price wallpaper, an ambilight edge glow, and

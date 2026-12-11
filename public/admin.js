@@ -1,5 +1,7 @@
 // admin.js: the Settings window (/edit). Three columns: watchlist, controls, preview.
 // Every change previews instantly; it is saved after 400 ms idle (or Ctrl+S).
+import { portfolioTotals } from './portfolio.js';
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const ACTION = { 'content-type': 'application/json', 'x-mark-action': '1' };
 
@@ -247,9 +249,11 @@ const GROUPS = () => [
       { t: 'html', html: '<p id="fxNote" class="muted-note"></p>' },
       { t: 'switch', path: 'showSymbol', label: 'Symbol' },
       { t: 'switch', path: 'showPercent', label: 'Percent change' },
+      { t: 'seg', path: 'changeWindow', label: 'Percent change over', options: [['1h', '1 hour'], ['24h', '24 hours'], ['7d', '7 days']] },
       { t: 'switch', path: 'showUsd', label: 'Price' },
       { t: 'switch', path: 'showIdr', label: 'Second line in IDR' },
       { t: 'switch', path: 'shadow', label: 'Text shadow' },
+      { t: 'switch', path: 'flash', label: 'Flash when a price moves<small>Brief up / down tint on each tick</small>' },
       { t: 'switch', path: 'logos.on', label: 'Logos' },
       { t: 'slider', path: 'logos.size', label: 'Logo size', step: 1 },
       { t: 'select', path: 'logos.source', label: 'Logo source', options: [['cdn', 'CDN (cached)'], ['local', 'Local folder']] },
@@ -269,6 +273,16 @@ const GROUPS = () => [
     ],
   },
   {
+    id: 'portfolio',
+    title: 'Portfolio',
+    items: [
+      { t: 'switch', path: 'portfolio.show', label: 'Show total on the overlay<small>One extra item after your prices</small>' },
+      { t: 'switch', path: 'portfolio.pnl', label: 'Profit / loss<small>Against your average buy price</small>' },
+      { t: 'switch', path: 'portfolio.hideValue', label: 'Hide amounts<small>Percentages only, for screen sharing</small>' },
+    ],
+    build: buildPortfolio,
+  },
+  {
     id: 'alerts',
     title: 'Alerts',
     feature: 'alerts',
@@ -279,7 +293,10 @@ const GROUPS = () => [
       { t: 'time2', label: 'Quiet from / to' },
       { t: 'html', html: '<div class="row"><button type="button" class="btn" id="pickSound">Choose custom sound…</button><span id="customSound" class="muted-note"></span></div>' },
     ],
-    build: buildRules,
+    build: (body) => {
+      buildRules(body);
+      buildHistory(body);
+    },
   },
   {
     id: 'voice',
@@ -581,6 +598,176 @@ function paintRules() {
   }
 }
 
+// ── alert history ─────────────────────────────────────────────────────────
+let historyItems = null; // last answer of /api/alerts/history, so a repaint does not blink
+
+function buildHistory(body) {
+  const box = document.createElement('div');
+  box.className = 'history';
+  box.innerHTML = `<h3 class="sub">Recent alerts</h3><ul id="historyList" class="history-list"></ul>`;
+  body.appendChild(box);
+  paintHistory();
+  fetch('/api/alerts/history')
+    .then((r) => r.json())
+    .then((d) => {
+      historyItems = Array.isArray(d.items) ? d.items : [];
+      paintHistory();
+    })
+    .catch(() => {});
+}
+
+function paintHistory() {
+  const ul = $('#historyList');
+  if (!ul) return;
+  if (!historyItems) return void (ul.innerHTML = '');
+  if (!historyItems.length) return void (ul.innerHTML = '<li class="muted-note">Nothing has fired yet.</li>');
+  const today = new Date().toDateString();
+  ul.innerHTML = historyItems
+    .map((h) => {
+      const d = new Date(h.at);
+      const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      const when = d.toDateString() === today ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${time}`;
+      const silent = h.mode === 'ring' ? '' : `<small class="tag" title="Logged without a sound">${h.mode === 'quiet' ? 'quiet hours' : 'snoozed'}</small>`;
+      return `<li class="history-row"><img class="logo" src="${logo(esc(h.symbol))}" alt="" /><span class="who"><b>${esc(h.title)}</b><small>${esc(when)}</small></span>${silent}</li>`;
+    })
+    .join('');
+}
+
+// ── portfolio ─────────────────────────────────────────────────────────────
+let quotes = {}; // symbol → [usd, change1h, change24h, change7d], from /api/quotes
+let quoteTimer = null;
+
+/** A USD amount in the display currency. */
+function fmtMoney(usd) {
+  if (usd == null || !Number.isFinite(usd)) return '—';
+  const rate = meta.fx?.rates?.[cfg.currency];
+  const code = rate ? cfg.currency : 'USD';
+  const n = usd * (rate || 1);
+  const opts = n !== 0 && Math.abs(n) < 1 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 };
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: code, ...opts }).format(n);
+}
+
+async function loadQuotes() {
+  try {
+    const d = await fetch('/api/quotes', { cache: 'no-store' }).then((r) => r.json());
+    quotes = d.quotes ?? {};
+    paintHoldingValues();
+  } catch {}
+}
+
+function buildPortfolio(body) {
+  const box = document.createElement('div');
+  box.className = 'holdings';
+  box.innerHTML = `<h3 class="sub">Holdings <small id="holdCount"></small></h3>
+    <ul id="holdList" class="hold-list"></ul>
+    <div class="row"><label class="sr" for="holdAdd">Asset to add</label><select id="holdAdd"></select><button type="button" class="btn" id="holdAddBtn">Add</button></div>
+    <p id="holdTotal" class="hold-total"></p>
+    <p class="muted-note">Stays on this PC, in your settings file. Average buy price is optional: leave it empty to skip profit / loss for that asset.</p>`;
+  body.appendChild(box);
+  $('#holdAddBtn', box).onclick = () => {
+    const symbol = $('#holdAdd', box).value;
+    if (!symbol || cfg.portfolio.holdings.some((h) => h.symbol === symbol)) return;
+    if (cfg.portfolio.holdings.length >= meta.maxHoldings) return status(`At most ${meta.maxHoldings} holdings`, 'err');
+    // Amount starts at 1 so the row is valid right away; the field is focused for typing over.
+    cfg.portfolio.holdings.push({ symbol, amount: 1, cost: 0 });
+    changed();
+    paintHoldings();
+    const input = $(`#holdList [data-sym="${symbol}"] input`);
+    input?.focus();
+    input?.select();
+  };
+  paintHoldings();
+  loadQuotes();
+  clearInterval(quoteTimer);
+  quoteTimer = setInterval(loadQuotes, 15_000);
+}
+
+function paintHoldings() {
+  const ul = $('#holdList');
+  if (!ul) return;
+  const list = cfg.portfolio.holdings;
+  ul.innerHTML = '';
+  for (const h of list) {
+    const li = document.createElement('li');
+    li.className = 'hold-row';
+    li.dataset.sym = h.symbol;
+    li.innerHTML = `<div class="hold-top"><img class="logo" src="${logo(h.symbol)}" alt="" /><b>${h.symbol}</b><span class="hold-value"></span>
+        <button type="button" class="icon-btn" title="Remove" aria-label="Remove ${h.symbol} from holdings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+      <div class="hold-fields">
+        <label><span>Amount</span><input type="number" min="0" step="any" inputmode="decimal" value="${h.amount}" /></label>
+        <label><span>Avg buy (USD)</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="optional" value="${h.cost > 0 ? h.cost : ''}" /></label>
+      </div>`;
+    const [amount, cost] = li.querySelectorAll('input');
+    amount.oninput = () => {
+      const n = Number(amount.value);
+      const ok = amount.value.trim() !== '' && Number.isFinite(n) && n > 0 && n <= 1e15;
+      amount.setAttribute('aria-invalid', String(!ok));
+      if (!ok) return; // keep the last good amount until this one is valid
+      h.amount = n;
+      changed();
+      paintHoldingValues();
+    };
+    cost.oninput = () => {
+      const n = cost.value.trim() === '' ? 0 : Number(cost.value);
+      const ok = Number.isFinite(n) && n >= 0 && n <= 1e12;
+      cost.setAttribute('aria-invalid', String(!ok));
+      if (!ok) return;
+      h.cost = n;
+      changed();
+      paintHoldingValues();
+    };
+    li.querySelector('button').onclick = () => {
+      cfg.portfolio.holdings = cfg.portfolio.holdings.filter((x) => x !== h);
+      changed();
+      paintHoldings();
+    };
+    ul.appendChild(li);
+  }
+
+  const held = new Set(list.map((h) => h.symbol));
+  const add = $('#holdAdd');
+  add.innerHTML = meta.groups
+    .map((g) => {
+      const members = meta.catalog.filter((c) => c.group === g && !held.has(c.symbol));
+      return members.length ? `<optgroup label="${esc(g)}">${members.map((c) => `<option value="${c.symbol}">${c.symbol} · ${esc(c.name)}</option>`).join('')}</optgroup>` : '';
+    })
+    .join('');
+  // Offer what is on the overlay first: that is most likely what you hold.
+  const next = cfg.symbolOrder.find((s) => !held.has(s));
+  if (next) add.value = next;
+  $('#holdAddBtn').disabled = list.length >= meta.maxHoldings || !add.options.length;
+  $('#holdCount').textContent = `${list.length} / ${meta.maxHoldings}`;
+  paintHoldingValues();
+}
+
+/** Value per holding and the total line. Leaves the inputs alone (the caret stays put). */
+function paintHoldingValues() {
+  const ul = $('#holdList');
+  if (!ul || !cfg) return;
+  const quote = (symbol) => {
+    const q = quotes[symbol];
+    return q ? { usd: q[0], pct: q[{ '1h': 1, '24h': 2, '7d': 3 }[cfg.changeWindow]] } : null;
+  };
+  for (const h of cfg.portfolio.holdings) {
+    const el = ul.querySelector(`[data-sym="${h.symbol}"] .hold-value`);
+    if (!el) continue;
+    const q = quote(h.symbol);
+    el.textContent = q ? fmtMoney(h.amount * q.usd) : 'no price yet';
+  }
+  const out = $('#holdTotal');
+  const t = portfolioTotals(cfg.portfolio.holdings, quote);
+  if (!cfg.portfolio.holdings.length) out.textContent = 'Add what you hold to see its total value.';
+  else if (!t) out.textContent = 'Waiting for prices…';
+  else {
+    const pct = (n, d = 2) => `${n >= 0 ? '+' : ''}${n.toFixed(d)}%`;
+    const parts = [`Total ${fmtMoney(t.value)}`];
+    if (t.changePct != null) parts.push(`${pct(t.changePct)} ${cfg.changeWindow}`);
+    if (t.pnl != null) parts.push(`P/L ${t.pnl >= 0 ? '+' : '−'}${fmtMoney(Math.abs(t.pnl))} (${pct(t.pnlPct, 1)})`);
+    if (t.priced < t.total) parts.push(`${t.total - t.priced} without a price`);
+    out.textContent = parts.join(' · ');
+  }
+}
+
 // ── paint / state ─────────────────────────────────────────────────────────
 function paintAll() {
   const root = $('#controls');
@@ -603,6 +790,11 @@ function paintAll() {
     sec.appendChild(body);
     root.appendChild(sec);
   }
+  // The lists look their nodes up in the document, so they paint only now that the
+  // groups are attached (the calls inside the builders ran too early to find them).
+  paintRules();
+  paintHoldings();
+  paintHistory();
   wireExtras();
   refreshState();
   root.parentElement.scrollTop = scroll;
@@ -700,10 +892,14 @@ $('#save').onclick = () => {
 $('#reload').onclick = () => reloadConfig().catch(() => status("Couldn't load the config", 'err'));
 $('#reset').onclick = async () => {
   if (!(await confirmInline('Reset discards your unsaved changes. Continue?'))) return;
-  const keep = { symbolOrder: cfg.symbolOrder, alerts: { ...meta.defaults.alerts, rules: cfg.alerts.rules } };
+  const keep = {
+    symbolOrder: cfg.symbolOrder,
+    alerts: { ...meta.defaults.alerts, rules: cfg.alerts.rules },
+    portfolio: { ...meta.defaults.portfolio, holdings: cfg.portfolio.holdings },
+  };
   cfg = { ...structuredClone(meta.defaults), ...keep };
   changed({ repaint: true });
-  status('Reset to defaults (watchlist and rules kept)', 'ok');
+  status('Reset to defaults (watchlist, rules and holdings kept)', 'ok');
 };
 $('#launch').onclick = async () => {
   try {

@@ -70,6 +70,31 @@ async function log(line) {
   } catch {}
 }
 
+const FIRE_LINE = /^(\S+) FIRE (\S+) (\S+) "(.*)" price=(\S+) mode=(\w+)$/;
+
+/**
+ * Alerts that fired, newest first: [{ at, symbol, ruleId, title, price, mode }].
+ * mode: 'ring', or 'quiet' / 'snoozed' when it was logged without a sound.
+ */
+export async function alertHistory(limit = 20) {
+  let text;
+  try {
+    text = await readFile(LOG_FILE, 'utf8');
+  } catch {
+    return [];
+  }
+  const lines = text.split('\n');
+  const out = [];
+  for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
+    const m = FIRE_LINE.exec(lines[i].trim());
+    const at = m ? Date.parse(m[1]) : NaN;
+    if (!Number.isFinite(at)) continue;
+    const price = Number(m[5]);
+    out.push({ at, symbol: m[2], ruleId: m[3], title: m[4], price: Number.isFinite(price) ? price : null, mode: m[6] });
+  }
+  return out;
+}
+
 /** Subscribe to alarm changes: fn(alarm | null). One listener (the server). */
 export function onAlarmChange(fn) {
   listener = fn;

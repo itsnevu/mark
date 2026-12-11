@@ -22,6 +22,8 @@
   "columns": 3,
   "tickerSpeed": 40,
   "overlayWidth": 520,
+  "changeWindow": "24h",
+  "flash": false,
   "symbolOrder": [
     "BTC",
     "ETH",
@@ -31,6 +33,12 @@
     "on": true,
     "size": 14,
     "source": "cdn"
+  },
+  "portfolio": {
+    "show": false,
+    "pnl": false,
+    "hideValue": false,
+    "holdings": []
   },
   "alerts": {
     "enabled": true,

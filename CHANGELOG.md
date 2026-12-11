@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Portfolio: enter how much of each asset you hold (and, optionally, your average buy price). The overlay and dashboard can show a total with its change and profit / loss, and the tray tooltip shows the total too. "Hide amounts" keeps only the percentages, for screen sharing. Holdings stay in your settings file on this PC.
+- Percent change over 1 hour, 24 hours, or 7 days (Settings → Display). Anything other than 24 hours is labelled next to the number.
+- Optional flash: a price takes the up or down color for a moment when it moves (Settings → Display, off by default).
+- Recent alerts list in Settings → Alerts, including alerts that stayed silent during quiet hours or a snooze.
+
+### Fixed
+- The alert rules list was empty when Settings first opened, until a rule was added.
+
 ## [1.0.0] - 2026-12-04
 
 ### Added

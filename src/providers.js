@@ -9,7 +9,7 @@ export async function fetchSnapshot() {
   url.searchParams.set('vs_currency', 'usd');
   url.searchParams.set('ids', CATALOG.map((c) => c.id).join(','));
   url.searchParams.set('per_page', '250');
-  url.searchParams.set('price_change_percentage', '24h');
+  url.searchParams.set('price_change_percentage', '1h,24h,7d'); // same request, three windows
 
   const res = await fetch(url, {
     headers: { accept: 'application/json' },
@@ -30,12 +30,14 @@ export async function fetchSnapshot() {
   // A token missing from the response (dead slug, delisted) just shows "—".
   return CATALOG.map((c) => {
     const row = bySym.get(c.symbol) ?? {};
-    const change = row.price_change_percentage_24h_in_currency ?? row.price_change_percentage_24h;
+    const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     return {
       symbol: c.symbol,
       name: c.name,
       usd: typeof row.current_price === 'number' ? row.current_price : null,
-      change24h: typeof change === 'number' ? change : null,
+      change1h: pct(row.price_change_percentage_1h_in_currency),
+      change24h: pct(row.price_change_percentage_24h_in_currency ?? row.price_change_percentage_24h),
+      change7d: pct(row.price_change_percentage_7d_in_currency),
     };
   });
 }

@@ -7,13 +7,15 @@ import { fetchLive } from './live.js';
 import { fetchSnapshot } from './providers.js';
 import { readCache, writeCache } from './cache.js';
 import { CATALOG, GROUPS, MAX_WATCH } from './catalog.js';
-import { FONTS, LIMITS, MAX_RULES, SOUNDS, catalogForEditor, defaults, flushConfig, loadConfig, saveConfig, validate } from './config.js';
+import { FONTS, LIMITS, MAX_HOLDINGS, MAX_RULES, SOUNDS, catalogForEditor, defaults, flushConfig, loadConfig, saveConfig, validate } from './config.js';
 import { getLogo } from './logos.js';
 import { CURRENCIES, getFx, startFx, stopFx } from './fx.js';
 import { getOhlc, providerStatus } from './ohlc.js';
+import { portfolioTotals } from '../public/portfolio.js';
 import {
   acknowledge,
   activeAlarm,
+  alertHistory,
   describeRule,
   evaluate,
   loadAlertState,
@@ -56,6 +58,17 @@ const clients = new Set();
 const history = new Map(); // symbol → [{ t, p }] in USD
 let state = { at: 0, assets: [], error: null };
 
+// symbol → [usd, change1h, change24h, change7d] for every priced asset. The portfolio
+// total needs holdings outside the watchlist, so this covers the whole catalog.
+function quotes() {
+  const pct = (v) => (v == null ? null : Math.round(v * 1000) / 1000); // this goes out with every frame: keep it short
+  const out = {};
+  for (const a of state.assets) {
+    if (a.usd != null) out[a.symbol] = [a.usd, pct(a.change1h), pct(a.change24h), pct(a.change7d)];
+  }
+  return out;
+}
+
 function frame(all = false) {
   const watch = all ? new Set(state.assets.map((a) => a.symbol)) : new Set(config.symbolOrder);
   const body = JSON.stringify({
@@ -63,6 +76,7 @@ function frame(all = false) {
     ageMs: state.at ? Date.now() - state.at : null,
     stale: !state.at || Date.now() - state.at > STALE,
     assets: state.assets.filter((a) => watch.has(a.symbol)),
+    quotes: quotes(),
     error: state.error,
     history: Object.fromEntries([...watch].map((s) => [s, (history.get(s) ?? []).slice(-SPARK_POINTS).map((x) => x.p)])),
     // Prices stay in USD; the page converts with these rates.
@@ -143,13 +157,13 @@ let base = null; // last CoinGecko snapshot (price + 24 h change)
 let live = new Map(); // symbol → exchange price, refreshed every LIVE_TICK
 
 // CoinGecko row, with the price replaced by the exchange price when it is sane;
-// the 24 h change is rescaled to that price.
+// the 1 h / 24 h / 7 d changes are rescaled to that price.
 function merge(assets) {
   return assets.map((a) => {
     const p = live.get(a.symbol);
     if (p == null || a.usd == null || Math.abs(p / a.usd - 1) > 0.25) return a;
-    const change24h = a.change24h == null ? null : ((1 + a.change24h / 100) * (p / a.usd) - 1) * 100;
-    return { ...a, usd: p, change24h };
+    const rescale = (pct) => (pct == null ? null : ((1 + pct / 100) * (p / a.usd) - 1) * 100);
+    return { ...a, usd: p, change1h: rescale(a.change1h), change24h: rescale(a.change24h), change7d: rescale(a.change7d) };
   });
 }
 
@@ -257,6 +271,7 @@ async function handle(req, res) {
         currencies: CURRENCIES,
         sounds: SOUNDS,
         maxRules: MAX_RULES,
+        maxHoldings: MAX_HOLDINGS,
         maxWatch: MAX_WATCH,
         groups: GROUPS,
         catalog: catalogForEditor(),
@@ -327,6 +342,12 @@ data: ${JSON.stringify(result.value)}
       return json(res, 400, { error: err.message });
     }
   }
+
+  // Light version of the snapshot, for the portfolio editor: prices only, whole catalog.
+  if (url.pathname === '/api/quotes') return json(res, 200, { at: state.at, quotes: quotes() });
+
+  // Alerts that fired, newest first (read from alerts.log).
+  if (url.pathname === '/api/alerts/history') return json(res, 200, { items: await alertHistory(20) });
 
   if (url.pathname === '/api/alarm' && req.method === 'GET') {
     return json(res, 200, { alarm: activeAlarm(), snoozedUntil: snoozeUntil() });
@@ -450,6 +471,27 @@ export async function updateConfig(mutate) {
 
 /** Latest prices, for the wallpaper and ambilight renderers. */
 export const getState = () => state;
+
+/**
+ * One line for the tray tooltip, e.g. "Portfolio $12,340 +1.25% 24h", in the display
+ * currency. null when the total is not shown, amounts are hidden, or nothing is priced.
+ */
+export function portfolioSummary() {
+  const p = config.portfolio;
+  if (!p.show || p.hideValue || !p.holdings.length) return null;
+  const key = `change${config.changeWindow}`;
+  const bySym = new Map(state.assets.map((a) => [a.symbol, a]));
+  const totals = portfolioTotals(p.holdings, (symbol) => {
+    const a = bySym.get(symbol);
+    return a?.usd == null ? null : { usd: a.usd, pct: a[key] };
+  });
+  if (!totals) return null;
+  const rate = getFx().rates[config.currency] ?? null;
+  const code = rate == null ? 'USD' : config.currency;
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: code, maximumFractionDigits: 0 }).format(totals.value * (rate ?? 1));
+  const pct = totals.changePct == null ? '' : ` ${totals.changePct >= 0 ? '+' : ''}${totals.changePct.toFixed(2)}% ${config.changeWindow}`;
+  return `Portfolio ${money}${pct}`;
+}
 
 /**
  * Start the server. port 0 = pick a free port (desktop app).

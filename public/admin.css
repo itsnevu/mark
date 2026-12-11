@@ -293,3 +293,24 @@ details.group:not([open]) { padding-bottom: 4px; }
 #wpFeatureOff { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 #wpFeatureOff[hidden] { display: none; }
 input[type="search"] { border-radius: 8px; }
+
+/* ── portfolio holdings ── */
+.hold-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.hold-row { display: grid; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
+.hold-top { display: grid; grid-template-columns: 20px auto minmax(0, 1fr) 26px; align-items: center; gap: 8px; }
+.hold-top b { font-weight: 550; }
+.hold-value { text-align: right; font: 12px var(--font-mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hold-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hold-fields label { display: grid; gap: 3px; min-width: 0; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.hold-fields input[type="number"] { min-width: 0; background: #0a0a0a; font-family: var(--font-mono); text-align: right; }
+.hold-fields input[type="number"]:hover { background: #101010; }
+.hold-fields input[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--err); }
+.hold-fields input::-webkit-outer-spin-button, .hold-fields input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.holdings .row select { flex: 1; width: auto; min-width: 0; }
+.hold-total { margin: 8px 0 2px; font: 600 12px/1.5 var(--font-mono); color: var(--ink); }
+
+/* ── alert history ── */
+.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
+.history-row { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.history-row .who b { white-space: normal; }
+.tag { padding: 1px 7px; border-radius: 999px; background: var(--field); color: var(--dim); font-size: 10px; white-space: nowrap; }

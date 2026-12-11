@@ -511,6 +511,8 @@ function main() {
     tray = new Tray(trayImage(false));
     tray.on('click', toggleOverlay);
     rebuildTrayMenu();
+    // The tooltip carries the portfolio total: keep it close to the live prices.
+    setInterval(() => tray && !tray.isDestroyed() && tray.setToolTip(trayTooltip()), 60_000).unref?.();
   }
 
   function trayTooltip() {
@@ -518,6 +520,8 @@ function main() {
     const on = Object.values(cfg.features).filter(Boolean).length;
     const total = Object.keys(cfg.features).length;
     const parts = [`Mark · ${on}/${total} features on`];
+    const portfolio = api?.portfolioSummary?.(); // null unless the total is shown with amounts
+    if (portfolio) parts.push(portfolio);
     if (cfg.features.clickThrough) parts.push('click-through');
     if (alarm) parts.push(`ALARM: ${alarm.title}`);
     if (updater.state().ready) parts.push('Update ready · installs on quit');

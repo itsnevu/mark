@@ -98,15 +98,20 @@ html.embed:hover body { background: rgba(28, 32, 38, 0.5); }
 .embed .card .sym,
 .embed .card .usd,
 .embed .card .idr,
-.embed .card .chg {
+.embed .card .chg,
+.embed .card .pnl {
   margin: 0;
   font: inherit;
   letter-spacing: inherit;
   color: var(--ink);
 }
 .embed .card .sym { display: flex; align-items: center; gap: 0.4em; }
-.embed .card .chg.up { color: var(--up); }
-.embed .card .chg.down { color: var(--down); }
+.embed .card .chg.up,
+.embed .card .pnl.up { color: var(--up); }
+.embed .card .chg.down,
+.embed .card .pnl.down { color: var(--down); }
+.embed .card .pnl:empty { display: none; }
+.embed .card.total { padding-bottom: 2px; }
 .embed .card .idr { display: none; opacity: 0.75; }
 .embed .card candle-spark { display: none; }
 
@@ -114,6 +119,8 @@ html.embed:hover body { background: rgba(28, 32, 38, 0.5); }
 .cfg-no-usd.embed .card .usd,
 .cfg-no-pct.embed .card .chg { display: none; }
 .cfg-idr.embed .card .idr { display: block; }
+/* The total keeps its label even with symbols hidden: a bare number would read as a price. */
+.cfg-no-sym.embed .card.total .sym { display: flex; }
 
 /* Tombol × dan +: cuma muncul saat hover. */
 .embed .card .drop,
@@ -145,6 +152,7 @@ html.embed:hover body { background: rgba(28, 32, 38, 0.5); }
 .embed body.stale .card .usd,
 .embed body.stale .card .idr,
 .embed body.stale .card .chg,
+.embed body.stale .card .pnl,
 .embed body.stale .grid::after { color: var(--stale); }
 
 .embed .grid[data-note]:not([data-note=""])::after {
@@ -203,7 +211,7 @@ html.embed[data-layout="list"] .card .name { min-width: 5ch; }
 html.embed[data-layout="grid"] .card .usd,
 html.embed[data-layout="list"] .card .usd { min-width: 9ch; text-align: right; }
 html.embed[data-layout="grid"] .card .chg,
-html.embed[data-layout="list"] .card .chg { min-width: 7ch; text-align: right; }
+html.embed[data-layout="list"] .card .chg { min-width: var(--chg-w, 7ch); text-align: right; }
 html.embed[data-layout="list"] .card .idr { min-width: 13ch; text-align: right; }
 
 html.embed[data-layout="ticker"] .wrap {
