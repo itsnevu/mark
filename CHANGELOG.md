@@ -6,17 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
-- Portfolio: enter how much of each asset you hold (and, optionally, your average buy price). The overlay and dashboard can show a total with its change and profit / loss, and the tray tooltip shows the total too. "Hide amounts" keeps only the percentages, for screen sharing. Holdings stay in your settings file on this PC.
-- Percent change over 1 hour, 24 hours, or 7 days (Settings → Display). Anything other than 24 hours is labelled next to the number.
-- Optional flash: a price takes the up or down color for a moment when it moves (Settings → Display, off by default).
-- Recent alerts list in Settings → Alerts, including alerts that stayed silent during quiet hours or a snooze.
+## [1.0.0] - 2026-12-13
 
-### Fixed
-- The alert rules list was empty when Settings first opened, until a rule was added.
-- Auto-hide no longer treats a maximized window on a monitor without a taskbar, an invisible system window, or Windows' own Task View and Alt+Tab, as a fullscreen app. This hid the overlay after sign-in and while a maximized app was focused. The log now records when and why auto-hide hides the overlay.
-
-## [1.0.0] - 2026-12-04
+First public release.
 
 ### Added
 - Settings window redesigned: watchlist, controls, and live preview columns with a custom title bar.
@@ -37,10 +29,18 @@ All notable changes to this project are documented here. The format follows
 - `config.json` validated by the server, with a last-known-good backup, pushed to every window in real time over SSE.
 - Token logos from CoinGecko with a local cache and initials fallback; optional local logos.
 - Watchlist changes sync instantly across the overlay, dashboard, and editor preview.
-- Catalog of 71 tokens.
+- Catalog of 79 assets in 11 groups, including tokenized stocks.
 - Self-hosted Figtree and Geist Mono fonts.
 - Server runs inside the app process on a random `127.0.0.1` port.
 - Data, logs (rotated, 3 files), and settings in `%APPDATA%\Mark`.
+- Portfolio: enter how much of each asset you hold (and, optionally, your average buy price). The overlay and dashboard can show a total with its change and profit / loss, and the tray tooltip shows the total too. "Hide amounts" keeps only the percentages, for screen sharing. Holdings stay in your settings file on this PC.
+- Percent change over 1 hour, 24 hours, or 7 days (Settings → Display). Anything other than 24 hours is labelled next to the number.
+- Optional flash: a price takes the up or down color for a moment when it moves (Settings → Display, off by default).
+- Recent alerts list in Settings → Alerts, including alerts that stayed silent during quiet hours or a snooze.
+- Live prices every 5 seconds from Hyperliquid and Binance tickers, on top of the CoinGecko snapshot.
+- 24 h candles on price cards, from a router over free public exchange APIs that skips providers that are down.
+- Wallpaper editor: assets and card positions per monitor, or one picture spanned across all monitors.
+- Auto-hide ignores maximized windows, invisible system windows, Task View, and Alt+Tab, and logs why it hides the overlay.
 
 [Unreleased]: https://github.com/itsnevu/mark/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/itsnevu/mark/releases/tag/v1.0.0
