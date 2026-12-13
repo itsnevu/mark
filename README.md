@@ -1,10 +1,7 @@
 <div align="center">
 
-<img src="build/icon-256.png" alt="Mark logo" width="96" height="96">
+<img src="docs/banner.webp" alt="Mark: crypto prices on your Windows desktop" width="100%">
 
-# Mark
-
-**Live crypto prices on your Windows desktop.**<br>
 A lightweight, transparent overlay that sits on your wallpaper: no window to manage, no browser tab to keep open.
 
 [![Build](https://github.com/itsnevu/mark/actions/workflows/build.yml/badge.svg)](https://github.com/itsnevu/mark/actions/workflows/build.yml)
