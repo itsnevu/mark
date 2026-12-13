@@ -1,115 +1,204 @@
+<div align="center">
+
+<img src="build/icon-256.png" alt="Mark logo" width="96" height="96">
+
 # Mark
 
-Crypto prices floating right on your Windows desktop: small transparent text over your
-wallpaper, no window, no browser. Mark the prices you care about, right on your desktop.
+**Live crypto prices on your Windows desktop.**<br>
+A lightweight, transparent overlay that sits on your wallpaper: no window to manage, no browser tab to keep open.
 
-[**⬇ Download for Windows**](https://github.com/itsnevu/mark/releases/latest)
+[![Build](https://github.com/itsnevu/mark/actions/workflows/build.yml/badge.svg)](https://github.com/itsnevu/mark/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: Windows 10 | 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4.svg)
 
-Windows 10/11 · x64 · ~110 MB · requires internet · [SHA256](https://github.com/itsnevu/mark/releases/latest/download/SHA256SUMS.txt)
+[**Download for Windows**](https://github.com/itsnevu/mark/releases/latest) ·
+[Changelog](CHANGELOG.md) ·
+[Report a bug](https://github.com/itsnevu/mark/issues/new/choose)
+
+</div>
 
 <!-- docs/overlay.png and docs/editor.png: replace with screenshots of your own desktop any time (about 900 px wide). -->
-![Mark overlay on a wallpaper](docs/overlay.png)
+![Mark overlay on a desktop wallpaper](docs/overlay.png)
 
-## Install
+## Contents
 
-1. Download `Mark-<version>-x64.exe` from the [Releases page](https://github.com/itsnevu/mark/releases/latest).
-   Prefer not to install? Use `Mark-<version>-x64-portable.exe`.
-2. Run it. It installs per-user, needs no admin rights, and starts right away.
-3. If **Windows protected your PC** (SmartScreen) appears, click **More info** → **Run anyway**.
-   This happens because the build is not code-signed (see [Security notes](#security-notes)).
+- [Features](#features)
+- [Installation](#installation)
+- [Usage](#usage)
+- [How it works](#how-it-works)
+- [Privacy](#privacy)
+- [Security](#security)
+- [Troubleshooting](#troubleshooting)
+- [Building from source](#building-from-source)
+- [Credits](#credits)
+- [License](#license)
 
-## Uninstall
+## Features
 
-**Settings → Apps → Installed apps → Mark → Uninstall.**
-Autostart is removed too. Your settings in `%APPDATA%\Mark` are kept on purpose;
-delete that folder for a fully clean removal.
+| Feature | Description |
+| --- | --- |
+| **Live overlay** | Track up to 8 assets from the built-in catalog, refreshed every few seconds. |
+| **Fully customizable** | Font, spacing, colors, logos, layout, and seven display currencies, with a live preview. |
+| **Portfolio** | Total value, change, and profit / loss, plus a mode that hides amounts for screen sharing. |
+| **Price alerts** | Price and percent-move rules with an alarm, a notification, and optional spoken alerts. |
+| **Wallpaper** | Price cards with 24-hour candles, per monitor or as one picture spanning all monitors. |
+| **Unobtrusive** | Hides during fullscreen apps, supports click-through, and responds to global shortcuts. |
+| **Local first** | No account. Settings and holdings stay on your PC. |
+
+## Installation
+
+**Requirements:** Windows 10 or 11 (x64), an internet connection, and about 110 MB of disk space.
+
+1. Download `Mark-<version>-x64.exe` from the [latest release](https://github.com/itsnevu/mark/releases/latest).
+   To run Mark without installing it, use `Mark-<version>-x64-portable.exe` instead.
+2. Run the installer. It installs for the current user, needs no administrator rights, and starts Mark right away.
+3. If **Windows protected your PC** (SmartScreen) appears, click **More info**, then **Run anyway**.
+   This happens because the build is not code-signed; see [Security](#security) to verify the download first.
+
+### Uninstalling
+
+Open **Settings → Apps → Installed apps → Mark → Uninstall**. Autostart is removed as well.
+
+Your settings in `%APPDATA%\Mark` are kept, so a reinstall picks up where you left off.
+Delete that folder for a complete removal.
 
 ## Usage
 
-**Tray:** left-click the icon to show or hide the overlay. Right-click it for Settings,
-Start with Windows, and Quit. Closing the overlay does not quit the app.
+### Tray and overlay
 
-**Overlay:** drag the price text to move it (the position is remembered). Right-click it
-for always-on-top, click-through, opacity, and reset position. Hover the overlay to reveal
-`+` (add an asset) and `×` (remove one).
+| Where | Action | Result |
+| --- | --- | --- |
+| Tray icon | Left-click | Show or hide the overlay |
+| Tray icon | Right-click | Settings, Start with Windows, Quit |
+| Overlay | Drag the price text | Move the overlay; its position is remembered |
+| Overlay | Right-click | Always on top, click-through, opacity, reset position |
+| Overlay | Hover | `+` adds an asset, `×` removes one |
 
-| Hotkey | Action |
+Closing the overlay does not quit the app. Use **Quit** in the tray menu.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl+Alt+H` | hide / show the overlay |
-| `Ctrl+Alt+P` | always on top |
-| `Ctrl+Alt+T` | click-through (clicks pass to the desktop) |
-| `Ctrl+Alt+E` | open Settings |
-| `Ctrl+Alt+Plus` / `Ctrl+Alt+Minus` | opacity |
-| `Ctrl+Alt+R` | reload the overlay |
-| `Ctrl+Alt+Q` | pause / resume every optional feature |
+| `Ctrl+Alt+H` | Show or hide the overlay |
+| `Ctrl+Alt+P` | Toggle always on top |
+| `Ctrl+Alt+T` | Toggle click-through (clicks pass to the desktop) |
+| `Ctrl+Alt+E` | Open Settings |
+| `Ctrl+Alt+Plus` / `Ctrl+Alt+Minus` | Increase or decrease opacity |
+| `Ctrl+Alt+R` | Reload the overlay |
+| `Ctrl+Alt+Q` | Pause or resume all optional features |
 
-**Settings editor:** watchlist (up to 8 assets), font, spacing, colors, logos, currency,
-layout, and every feature switch. The overlay updates instantly and changes save on their own
-after a short pause (`Ctrl+S` saves right away).
+### Settings
 
-**Portfolio:** in Settings → Portfolio, enter how much of each asset you hold and, if you like,
-your average buy price in USD. Switch on **Show total on the overlay** for one extra item with the
-total value, its change, and profit / loss. **Hide amounts** leaves only the percentages, which is
-handy while sharing your screen. Holdings are stored in your settings file and never leave this PC.
+The Settings editor holds the watchlist, typography, colors, logos, currency, layout, and every
+feature switch, with a live preview. The overlay updates instantly, and changes are saved
+automatically after a short pause (`Ctrl+S` saves immediately).
 
-**Percent change:** choose whether the percentage covers the last hour, 24 hours, or 7 days
-(Settings → Display). **Flash when a price moves** tints a price for a moment on every tick.
+Under **Display**, choose whether the percentage change covers the last **hour**, **24 hours**,
+or **7 days**, and whether prices **flash** briefly when they move.
 
-**Alerts:** add rules such as "BTC down 5% in 5 minutes" or "ETH below $1,600". An alarm rings
-until you press **Stop** (or for 5 minutes at most), shows a notification, and keeps working
-while the overlay is hidden. Thresholds are always in USD, whatever display currency you pick.
-Settings → Alerts lists the alerts that fired recently, including silent ones.
+![Mark Settings editor](docs/editor.png)
 
-**Other features** (each can be switched off, which also stops its background work): auto-hide
-during fullscreen apps, spoken alerts, a generated price wallpaper, an ambilight edge glow, and
-automatic updates.
+### Portfolio
 
-![Settings editor](docs/editor.png)
+In **Settings → Portfolio**, enter the amount you hold of each asset and, optionally, your average
+buy price in USD.
+
+- **Show total on the overlay** adds an item with the total value, its change, and profit / loss.
+- **Hide amounts** shows only percentages, which is useful while sharing your screen.
+
+### Alerts
+
+Create rules such as *"BTC down 5% in 5 minutes"* or *"ETH below $1,600"*. When a rule fires:
+
+- an alarm sounds until you press **Stop** (for 5 minutes at most), and a notification appears;
+- alerts keep working while the overlay is hidden;
+- quiet hours and snooze silence the sound, but the alert is still recorded.
+
+Thresholds are always in USD, regardless of the display currency. **Settings → Alerts** lists
+recently fired alerts, including silent ones.
+
+### Optional features
+
+Each of the following can be switched off in Settings, which also stops its background work:
+
+- Auto-hide while another app is fullscreen, with an allow list
+- Spoken alerts using Windows voices
+- A generated price wallpaper
+- An ambilight glow around the screen edges
+- Automatic updates
 
 ## How it works
 
-The app runs a tiny server on `127.0.0.1` (random port, reachable only from this computer).
-It fetches prices from CoinGecko every 15 seconds and streams them to the overlay over SSE.
-Settings, the price cache, logos, and logs live in `%APPDATA%\Mark`.
+Mark runs a small local server on `127.0.0.1`, on a random port that is reachable only from your
+computer. Every 20 seconds it fetches the whole catalog from CoinGecko in a single request, and every
+5 seconds it refreshes prices from public exchange tickers (Hyperliquid and Binance). Updates are
+streamed to the overlay over Server-Sent Events.
 
-## Security notes
+Settings, the price cache, logos, and logs are stored in `%APPDATA%\Mark`.
 
-Builds are **not code-signed**, so SmartScreen will warn you. Before running a download,
-compare its hash with `SHA256SUMS.txt` from the same Release:
+## Privacy
+
+Mark has no account, no sign-in, and no analytics. It connects only to:
+
+- **Price and logo APIs**: CoinGecko, Hyperliquid, and Binance.
+- **Candle data** for the wallpaper cards: public market-data APIs from major exchanges, tried in turn.
+- **Exchange rates**: frankfurter.app, for display currencies other than USD.
+- **GitHub Releases**: to check for updates, when automatic updates are on.
+
+Your watchlist, holdings, and alert rules are never sent anywhere.
+
+## Security
+
+Releases are **not code-signed**, so Windows SmartScreen will show a warning. Before running a
+download, compare its hash with `SHA256SUMS.txt` from the same release:
 
 ```powershell
 Get-FileHash .\Mark-1.0.0-x64.exe -Algorithm SHA256
 ```
 
-The hash must match that file's line in `SHA256SUMS.txt` exactly.
+The output must match that file's line in `SHA256SUMS.txt` exactly.
 
-Mark updates itself from this repository's Releases. Because builds are unsigned,
-SmartScreen may warn again after an update.
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Mark updates itself from this repository's releases. Because builds are unsigned, SmartScreen may
+warn again after an update.
 
-## Credits
+To report a vulnerability, please follow [SECURITY.md](SECURITY.md) rather than opening a public issue.
 
-Price data and logos come from [CoinGecko](https://www.coingecko.com/) (free public API).
-The free API is rate-limited to roughly **10–30 requests per minute**. Mark makes one
-request every 15 seconds. If you hit the limit, the overlay keeps showing the last prices
-marked as stale and recovers on its own.
+## Troubleshooting
 
-Fonts: [Figtree](https://github.com/erikdkennedy/figtree) and
-[Geist Mono](https://github.com/vercel/geist-font), bundled under the SIL Open Font License 1.1.
+**Prices are marked as stale.** The free CoinGecko API allows roughly 10–30 requests per minute.
+When the limit is reached, Mark keeps showing the last known prices, marks them as stale, and
+recovers on its own.
 
-## Build
+**A keyboard shortcut does nothing.** Another application has probably registered the same
+shortcut. Mark notes this in `%APPDATA%\Mark\logs\main.log`.
 
-[![build](https://github.com/itsnevu/mark/actions/workflows/build.yml/badge.svg)](https://github.com/itsnevu/mark/actions/workflows/build.yml)
+**The overlay has disappeared.** Press `Ctrl+Alt+H` or left-click the tray icon. With auto-hide on,
+the overlay also hides while another app is fullscreen and comes back when you leave it.
+
+For anything else, please [open an issue](https://github.com/itsnevu/mark/issues/new/choose).
+
+## Building from source
+
+Requires Windows 10/11 and Node.js 20 or newer.
 
 ```bash
 npm ci
 npm run desktop   # run the app from source
-npm run dist      # installer + portable into release/
-npm start         # server only, at http://localhost:7777
+npm run dist      # build the installer and portable app into release/
+npm start         # run only the server, at http://localhost:7777
 ```
 
-Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md). Version history: [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and pull request guidelines.
+
+## Credits
+
+- Price data and logos: [CoinGecko](https://www.coingecko.com/)
+- Live prices: [Hyperliquid](https://hyperliquid.xyz/) and [Binance](https://www.binance.com/)
+- Exchange rates: [frankfurter.app](https://www.frankfurter.app/)
+- Fonts: [Figtree](https://github.com/erikdkennedy/figtree) and
+  [Geist Mono](https://github.com/vercel/geist-font), bundled under the SIL Open Font License 1.1
 
 ## License
 
-[MIT](LICENSE) © 2026 Navy Gibran
+Released under the [MIT License](LICENSE). © 2026 Navy Gibran.
